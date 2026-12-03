@@ -13,6 +13,9 @@ export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&a
 export const icon = (name, cls = '') =>
   `<svg class="imp-icon ${cls}" aria-hidden="true"><use href="${ICON_URL}#${esc(name)}"></use></svg>`;
 
+/** Scroll the swipe page holding `el` back to its top (or the window, outside the pager). */
+export const pageTop = (el) => (el?.closest?.('.pg') || window).scrollTo(0, 0);
+
 export const pct = (n, d) => (d > 0 ? Math.max(0, Math.min(100, Math.round((n / d) * 100))) : 0);
 
 export function panel({ title, meta = '', body = '', cls = '', attrs = '' }) {
@@ -81,8 +84,7 @@ export function waterWin(before, after, goal = 100, bottle = 40) {
   const b0 = Math.floor(before / bottle), b1 = Math.floor(after / bottle);
   if (b1 > b0) {
     toast(`Bottle ${b1} down · ${Math.max(0, goal - after)} oz to go`);
-    const hud = document.querySelector('.hcard--water, .food-bar') || document.body;
-    tickReward(hud.querySelector('.hcard__big, .food-val') || hud, 2, { surprise: false });
+    tickReward(document.querySelector('[data-testid="water-oz"]') || document.body, 2, { surprise: false });
     return true;
   }
   return false;

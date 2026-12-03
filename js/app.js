@@ -1,30 +1,35 @@
-// App shell: HUD header, tab routing, midnight rollover, service worker.
+// App shell: four pages you swipe between (Food, Water, Money, Journal), each opening on its scene with
+// the details below. The gear opens You (profile + backups). Also: midnight rollover and the service worker.
 import * as H from './habits.js';
 import * as R from './rewards.js';
 import * as Stats from './stats.js';
 import { dayKey } from './dates.js';
 import { icon } from './ui.js';
-import { renderHud as drawHud, bindHud } from './hud.js';
-import { startTheme } from './theme.js';
 import * as Food from './screens/food.js';
+import * as Water from './screens/water.js';
 import * as Money from './screens/money.js';
 import * as Journal from './screens/journal.js';
+import * as Profile from './screens/profile.js';
 import { recheckJournal } from './journal/autocheck.js';
 import { recheckMoney } from './money/autocheck.js';
 import { migrate22 } from './migrate.js';
 import { retireHabits } from './retire.js';
-import * as Profile from './screens/profile.js';
-import * as Home from './screens/home.js';
 import { celebrate } from './screens/today.js';
 import { isLocked, showCountdown, wipeTestData } from './launch.js';
 import { reload as reloadFood } from './food/store.js';
 import * as store from './store.js';
 
-// One screen: Home (header + cards). Each card opens a full page with "‹ Home" at the top.
-const PAGES = { home: '', food: 'Food & water', money: 'Money', journal: 'Journal', profile: 'You' };
+const ORDER = ['food', 'water', 'money', 'journal'];
+const NAMES = { food: 'Food', water: 'Water', money: 'Money', journal: 'Journal' };
+const SCREENS = { food: Food, water: Water, money: Money, journal: Journal };
 
-const hud = document.getElementById('hud');
-const screen = document.getElementById('screen');
+const pager = document.getElementById('pager');
+const dots = document.getElementById('dots');
+const gear = document.getElementById('gear');
+const ov = document.getElementById('ov');
+const ovRoot = document.getElementById('ov-root');
+const pg = (id) => pager.querySelector(`[data-pg="${id}"]`);
+const rootOf = (id) => pg(id).querySelector('.pg-root');
 let shownDay = dayKey();
 
 // Locked behind a countdown until launch day; on launch day, test data is wiped once.
@@ -37,90 +42,105 @@ function boot() {
   const foundSchema = H.init();
   if (foundSchema > 0 && foundSchema < 22) migrate22(); // Nov 2026: every habit daily, Minimum / Full, streaks kept
   retireHabits(); // Nov 27, 2026: no Habits section; fast food moves to Food (once)
-  reloadFood(); // the Food tab keeps its data in memory: re-read it after the launch wipe and upgrades (e.g. schema 11 water)
+  reloadFood(); // Food keeps its data in memory: re-read it after the launch wipe and upgrades
   if (foundSchema === 1) R.awardPastPerfectDays();
   Food.recheckToday();
   recheckMoney();
   recheckJournal();
-  const openedWith = R.sync(); // e.g. limit habits paid out for a week that just ended
+  const openedWith = R.sync();
 
-  function currentTab() {
-    const t = location.hash.replace('#', '').split('?')[0];
-    return t in PAGES ? t : 'home';
-  }
+  const fromHash = () => { const t = location.hash.replace('#', '').split('?')[0]; return ORDER.includes(t) ? t : null; };
+  let active = fromHash() || 'food';
+  const dirty = new Set();
 
-  // Home shows the week header; a page shows "‹ Home" and its title
-  const renderHud = () => {
-    const tab = currentTab();
-    hud.className = tab === 'home' ? 'hud' : 'phead';
-    if (tab === 'home') drawHud(hud);
-    else {
-      const end = tab === 'food' ? `<button class="phead__more" data-act="food-menu" aria-label="Saved foods, meals and goals">${icon('more')}</button>`
-        : tab === 'money' ? `<button class="phead__more" data-act="money-menu" aria-label="Budgets and paychecks">${icon('more')}</button>`
-        : tab === 'journal' ? `<button class="phead__more" data-act="journal-menu" aria-label="Journal settings">${icon('more')}</button>` : '';
-      hud.innerHTML = `<button class="phead__back" data-act="home">${icon('prev')}Home</button><h1 class="phead__title">${PAGES[tab]}</h1><span class="phead__end">${end}</span>`;
-    }
+  const draw = (id) => {
+    dirty.delete(id);
+    if (id === 'journal') Journal.render(rootOf(id), refresh, () => {});
+    else SCREENS[id].render(rootOf(id), refresh);
   };
-  let openedFromHome = false; // back goes back in history only when Home is behind this page
-
+  // A sub-page (a Food form, Money's payday) holds the pager still and hides the dots
+  const lock = () => {
+    const sub = !!SCREENS[active].inPage?.();
+    document.body.classList.toggle('in-sub', sub);
+    pager.classList.toggle('is-locked', sub);
+  };
+  // Data changed: redraw the page you're on now, the others when you reach them
   function refresh() {
     shownDay = dayKey();
-    const tab = currentTab();
-    renderHud();
-    Journal.flush(); // save anything still being typed before the screen changes
-    screen.dataset.tab = tab;
-    if (tab === 'home') Home.render(screen, refresh);
-    else if (tab === 'food') Food.render(screen, refresh);
-    else if (tab === 'money') Money.render(screen, refresh);
-    else if (tab === 'journal') Journal.render(screen, refresh, renderHud);
-    else if (tab === 'profile') Profile.render(screen);
+    Journal.flush();
+    for (const id of ORDER) if (id !== active) dirty.add(id);
+    draw(active);
+    lock();
+    if (!ov.hidden) Profile.render(ovRoot);
   }
 
-  Home.bind(screen);
-  Food.bind(screen);
-  Money.bind(screen);
-  Journal.bind(screen);
-  Profile.bind(screen, refresh);
-  bindHud(hud, { rename: () => Profile.openNameSheet(refresh), refresh });
-  hud.addEventListener('click', (e) => {
-    if (e.target.closest('[data-act="food-menu"]')) { if (currentTab() === 'food') Food.openMenu(); return; }
-    if (e.target.closest('[data-act="money-menu"]')) { if (currentTab() === 'money') Money.openMenu(); return; }
-    if (e.target.closest('[data-act="journal-menu"]')) { if (currentTab() === 'journal') Journal.openMenu(); return; }
-    if (!e.target.closest('[data-act="home"]')) return;
-    if (openedFromHome) history.back(); else location.replace('#');
-  });
-  startTheme(() => renderHud()); // light/dark: 7 PM → 4 AM automatically
+  dots.innerHTML = ORDER.map((id) => `<button class="dot" data-go="${id}" aria-label="${NAMES[id]}"><span>${NAMES[id]}</span></button>`).join('');
+  gear.innerHTML = icon('cog');
 
-  let lastTab = currentTab();
-  window.addEventListener('hashchange', () => {
-    const tab = currentTab();
-    if (tab !== 'home') openedFromHome = lastTab === 'home' || (openedFromHome && lastTab === tab);
-    if (lastTab === 'money' && tab !== 'money') Money.reset(); // Money opens on its main page next time
-    lastTab = tab;
-    refresh();
-    window.scrollTo(0, 0);
+  // The page in view changed
+  const setActive = (id) => {
+    if (id === active) return;
+    const was = active;
+    active = id;
+    if (was === 'journal') Journal.flush();
+    if (was === 'money') { Money.reset(); dirty.add('money'); }
+    if (dirty.has(id)) draw(id);
+    mark();
+    if (id === 'money') Money.onShow();
+  };
+  const mark = () => {
+    for (const id of ORDER) pg(id).classList.toggle('is-active', id === active);
+    for (const d of dots.children) d.classList.toggle('is-on', d.dataset.go === active);
+    history.replaceState(null, '', `#${active}`);
+    lock();
+  };
+  const goTo = (id, smooth = true) => pager.scrollTo({ left: ORDER.indexOf(id) * pager.clientWidth, behavior: smooth ? 'smooth' : 'auto' });
+
+  // Swiping: draw the neighbour you're heading to before it slides in; settle on the nearest page
+  let settle;
+  pager.addEventListener('scroll', () => {
+    const x = pager.scrollLeft / pager.clientWidth;
+    for (const id of [ORDER[Math.floor(x)], ORDER[Math.ceil(x)]]) if (id && dirty.has(id)) draw(id);
+    clearTimeout(settle);
+    settle = setTimeout(() => setActive(ORDER[Math.round(pager.scrollLeft / pager.clientWidth)] || 'food'), 90);
+  }, { passive: true });
+  window.addEventListener('resize', () => goTo(active, false));
+
+  dots.addEventListener('click', (e) => { const d = e.target.closest('[data-go]'); if (d) goTo(d.dataset.go); });
+  document.addEventListener('click', (e) => {
+    const m = e.target.closest('[data-menu]');
+    if (m && SCREENS[m.dataset.menu]) SCREENS[m.dataset.menu].openMenu();
   });
+  window.addEventListener('hashchange', () => { const t = fromHash(); if (t && t !== active) goTo(t); });
+
+  // You: a sheet over the pages
+  const openYou = () => { Profile.render(ovRoot); ov.hidden = false; requestAnimationFrame(() => ov.classList.add('is-open')); };
+  const closeYou = () => { ov.classList.remove('is-open'); setTimeout(() => { ov.hidden = true; }, 260); };
+  gear.addEventListener('click', openYou);
+  ov.addEventListener('click', (e) => { if (e.target.closest('[data-ov="close"]')) closeYou(); });
+  ov.querySelector('.ov__back').innerHTML = `${icon('prev')}Back`;
+
+  for (const id of ORDER) SCREENS[id].bind(rootOf(id));
+  Profile.bind(ovRoot, refresh);
+  // Taps inside a page can open or close a sub-page: re-check the lock after they run
+  pager.addEventListener('click', () => setTimeout(lock, 0));
 
   // New day (or week/month) → redraw. Checked often because phones pause timers in the background.
-  // Also catches auto habits that tick on their own as time passes (e.g. "Finished today's work" at 3 PM).
   const checkDay = () => {
     const before = Stats.compute();
-    const offBefore = JSON.stringify(H.getExcused());
     const added = [...Food.recheckToday(), ...recheckMoney(), ...recheckJournal()];
     if (dayKey() !== shownDay) { const fresh = R.sync(); refresh(); celebrate(before, Stats.compute(), [...added, ...fresh]); return; }
-    const after = Stats.compute();
-    if (after.total === before.total && !added.length && JSON.stringify(H.getExcused()) === offBefore) return;
-    renderHud();
-    // Redraw lists that show ticks; leave Food/Money/Journal alone so typing isn't interrupted
-    if (['home', 'profile'].includes(currentTab())) refresh();
-    celebrate(before, after, added);
+    if (added.length) celebrate(before, Stats.compute(), added);
   };
   setInterval(checkDay, 30000);
   document.addEventListener('visibilitychange', () => { if (document.hidden) Journal.flush(); else checkDay(); });
   window.addEventListener('focus', checkDay);
   window.addEventListener('pageshow', checkDay);
 
-  refresh();
+  for (const id of ORDER) draw(id);
+  mark();
+  goTo(active, false);
+  requestAnimationFrame(() => { goTo(active, false); if (active === 'money') Money.onShow(); });
   if (openedWith.length) { const st = Stats.compute(); celebrate(st, st, openedWith); }
 
   // The planner was removed (events moved to Google Calendar). Once: tell its notification server to

@@ -43,7 +43,7 @@ export function render(root) {
         ${row('import', 'bank', 'Import', 'Replaces everything with a backup')}
       </div><input type="file" id="importFile" accept="application/json,.json" hidden></div></section>
     <p class="prof-foot">Everything stays on this phone (keys start with imp_). Nothing is sent anywhere.<br>
-      Icons by <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC). Font: <a href="https://rsms.me/inter/" target="_blank" rel="noopener">Inter</a> (SIL OFL).</p>
+      Icons by <a href="https://lucide.dev" target="_blank" rel="noopener">Lucide</a> (ISC). Fonts: Fraunces, Nunito Sans and Nunito (SIL OFL).</p>
   </div>`;
 }
 

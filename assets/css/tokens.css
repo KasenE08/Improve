@@ -1,111 +1,104 @@
 /* ==========================================================================
-   Improve design tokens: "Week View" theme, light and dark.
-   Change values here to restyle every screen. Components only use these vars.
-   Dark mode: <html data-theme="dark"> (set by js/theme.js: 7 PM → 4 AM, or the switch in the header).
+   Improve design tokens: "Forest Calm" (Dec 2026 overhaul). One dark theme: deep forest greens,
+   warm cream text, gold accent, teal water. Components only use these vars.
+   .paper (food + journal detail cards) swaps in a light "paper on the table" set.
    ========================================================================== */
 
-/* Inter (SIL Open Font License 1.1), self-hosted so the app works offline */
-@font-face { font-family: Inter; font-style: normal; font-weight: 400 800; font-display: swap; src: url(../fonts/inter-latin-var.woff2) format('woff2'); }
+/* Self-hosted so the app works offline (all SIL Open Font License 1.1):
+   Fraunces for big numbers and titles, Nunito Sans for everything else, Nunito for journal writing. */
+@font-face { font-family: Fraunces; font-style: normal; font-weight: 600 900; font-display: swap; src: url(../fonts/fraunces-latin-var.woff2) format('woff2'); }
+@font-face { font-family: 'Nunito Sans'; font-style: normal; font-weight: 400 900; font-display: swap; src: url(../fonts/nunito-sans-latin-var.woff2) format('woff2'); }
+@font-face { font-family: Nunito; font-style: normal; font-weight: 400 800; font-display: swap; src: url(../fonts/nunito-latin-var.woff2) format('woff2'); }
 
-:root {
-  color-scheme: light;
-
-  /* Surfaces */
-  --imp-bg: #f4f5f7;             /* page */
-  --imp-surface: #ffffff;        /* cards */
-  --imp-surface-2: #fafbfc;      /* card header strip */
-  --imp-sunken: #eef0f3;         /* bar tracks, inputs, empty checkboxes */
-  --imp-frame: #e4e7ec;          /* borders */
-  --imp-divider: #eef0f3;        /* lines between rows */
-  --imp-shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
-  --imp-shadow-lg: 0 12px 32px rgba(16, 24, 40, .14), 0 2px 6px rgba(16, 24, 40, .06);
-
-  /* Accent (blue) */
-  --imp-accent: #2563eb;
-  --imp-accent-dim: #e3ecfd;     /* soft blue background */
-  --imp-accent-deep: #1d4ed8;    /* pressed */
-  --imp-on-accent: #ffffff;
-
-  /* Text */
-  --imp-text: #111827;
-  --imp-muted: #6b7280;
-  --imp-faint: #9ca3af;
-
-  /* Food: calories use the accent, protein is orange, water teal */
-  --imp-protein: #f97316;
-  --imp-protein-deep: #c2410c;
-  --imp-water: #0d9488;
-
-  /* Planner categories */
-  --imp-cat-online: #3b82f6;
-  --imp-cat-online-missing: #8b5cf6;
-  --imp-cat-paper: #16a34a;
-  --imp-cat-paper-missing: #0f766e;
-  --imp-cat-other: #d97706;
-
-  /* Status */
-  --imp-good: #16a34a;
-  --imp-danger: #d92d20;
-  --imp-danger-deep: #b42318;
-  --imp-warn: #f59e0b;
-
-  /* Type */
-  --imp-font-head: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --imp-font-body: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  --imp-fs-xs: 12px;   /* small labels */
-  --imp-fs-sm: 14px;   /* buttons, card titles */
-  --imp-fs-md: 20px;   /* big titles */
-  --imp-fs-body: 16px; /* body text */
-  --imp-fs-body-lg: 16px;
-
-  /* Shape + spacing */
-  --imp-px: 1px;       /* border width */
-  --imp-radius: 16px;  /* cards */
-  --imp-radius-sm: 10px; /* buttons, inputs */
-  --imp-gap: 16px;
-  --imp-pad: 16px;
-  --imp-gutter: 16px;  /* page side padding */
-  --imp-tabbar-h: 0px;  /* no tab bar: one screen */
-
-  /* Motion */
-  --imp-ease: cubic-bezier(.2, .8, .2, 1);
-  --imp-steps: var(--imp-ease);
-}
-
-/* Dark: deep blue-gray layers (not flat black), softer text, a brighter blue so it still pops. */
-:root[data-theme="dark"] {
+:root, :root[data-theme="dark"], :root[data-theme="light"] {
   color-scheme: dark;
 
-  --imp-bg: #0b0d12;
-  --imp-surface: #14171e;
-  --imp-surface-2: #181b23;
-  --imp-sunken: #1f232c;
-  --imp-frame: #252a34;
-  --imp-divider: #1e222b;
-  --imp-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 1px 2px rgba(0, 0, 0, .4);
-  --imp-shadow-lg: 0 20px 48px rgba(0, 0, 0, .55), 0 0 0 1px rgba(255, 255, 255, .05);
+  /* Surfaces */
+  --imp-bg: #0d1813;
+  --imp-surface: #15261e;
+  --imp-surface-2: #193027;
+  --imp-sunken: #0f1d17;
+  --imp-frame: #26402f;
+  --imp-divider: #1f3529;
+  --imp-shadow: 0 1px 0 rgba(255, 255, 255, .03) inset, 0 2px 8px rgba(0, 0, 0, .35);
+  --imp-shadow-lg: 0 20px 48px rgba(0, 0, 0, .55), 0 0 0 1px rgba(232, 176, 74, .08);
 
-  --imp-accent: #4f8cff;
-  --imp-accent-dim: rgba(79, 140, 255, .14);
-  --imp-accent-deep: #3b76f0;
-  --imp-on-accent: #ffffff;
+  /* Accent (gold) */
+  --imp-accent: #e8b04a;
+  --imp-accent-dim: rgba(232, 176, 74, .16);
+  --imp-accent-deep: #c9932e;
+  --imp-on-accent: #14261f;
 
-  --imp-text: #eef0f4;
-  --imp-muted: #8f97a6;
-  --imp-faint: #5d6472;
+  /* Text */
+  --imp-text: #f2ecdc;
+  --imp-muted: #a9b5a3;
+  --imp-faint: #6f8273;
 
-  --imp-protein: #fb923c;
-  --imp-protein-deep: #ea580c;
-  --imp-water: #2dd4bf;
+  /* Food: protein coral, water teal */
+  --imp-protein: #f08a62;
+  --imp-protein-deep: #d06a42;
+  --imp-water: #5eead4;
 
+  /* Old planner categories (unused, kept for old screens) */
   --imp-cat-online: #60a5fa;
   --imp-cat-online-missing: #a78bfa;
   --imp-cat-paper: #34d399;
   --imp-cat-paper-missing: #2dd4bf;
   --imp-cat-other: #fbbf24;
 
-  --imp-good: #34d399;
-  --imp-danger: #f97066;
-  --imp-danger-deep: #d92d20;
-  --imp-warn: #fbbf24;
+  /* Status */
+  --imp-good: #7bd88f;
+  --imp-danger: #f07a5f;
+  --imp-danger-deep: #d0543a;
+  --imp-warn: #f3c969;
+
+  /* Type */
+  --imp-font-display: Fraunces, Georgia, serif;
+  --imp-font-head: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --imp-font-body: 'Nunito Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --imp-font-hand: Nunito, 'Nunito Sans', sans-serif;
+  --imp-font-emoji: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  --imp-fs-xs: 12px;
+  --imp-fs-sm: 14px;
+  --imp-fs-md: 20px;
+  --imp-fs-body: 16px;
+  --imp-fs-body-lg: 16px;
+
+  /* Shape + spacing */
+  --imp-px: 1px;
+  --imp-radius: 18px;
+  --imp-radius-sm: 12px;
+  --imp-gap: 16px;
+  --imp-pad: 16px;
+  --imp-gutter: 16px;
+  --imp-tabbar-h: 0px;
+
+  /* Motion */
+  --imp-ease: cubic-bezier(.2, .8, .2, 1);
+  --imp-steps: var(--imp-ease);
+}
+
+/* Paper: cards that sit on the food table or the journal desk */
+.paper {
+  color-scheme: light;
+  --imp-surface: #f6efdd;
+  --imp-surface-2: #efe5cc;
+  --imp-sunken: #e6dbc0;
+  --imp-frame: #d9cbab;
+  --imp-divider: #e4d8bc;
+  --imp-shadow: 0 1px 0 rgba(255, 255, 255, .6) inset, 0 6px 16px rgba(0, 0, 0, .35);
+  --imp-accent: #2f5a3c;
+  --imp-accent-dim: rgba(47, 90, 60, .12);
+  --imp-accent-deep: #22452d;
+  --imp-on-accent: #f6efdd;
+  --imp-text: #1f2a22;
+  --imp-muted: #5f6b5c;
+  --imp-faint: #8f977f;
+  --imp-protein: #c2562b;
+  --imp-protein-deep: #9c4220;
+  --imp-water: #0f766e;
+  --imp-good: #2f7a3d;
+  --imp-danger: #b4402a;
+  --imp-warn: #b7791f;
+  color: var(--imp-text);
 }

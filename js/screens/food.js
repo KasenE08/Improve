@@ -8,14 +8,14 @@ import * as Auto from '../food/autocheck.js';
 import * as Imp from '../food/import.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
-import { esc, icon, xpbar, toast, sheet, waterWin } from '../ui.js';
+import { esc, icon, xpbar, toast, sheet, pageTop } from '../ui.js';
+import { pickEmoji, DEFAULT_EMOJI } from '../emoji.js';
 
 const now = () => new Date();
 const today = () => L.appDateFor(now());
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const shortDate = (iso) => L.fromISODate(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
-const fmtOz = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
 
 // UI state. `stack` holds pages opened on top of the current sub-tab.
 const ui = { sub: 'today', date: today(), mealTab: L.mealForTime(now()), stack: [], slide: '', foodsQuery: '' };
@@ -24,7 +24,7 @@ const draftPage = () => ui.stack.find((p) => p.view === 'meal-form');
 
 let ctx; // { root, refresh }
 const rerender = () => ctx.refresh();
-function push(p) { ui.stack.push(p); rerender(); window.scrollTo(0, 0); }
+function push(p) { ui.stack.push(p); rerender(); pageTop(ctx.root); }
 function pop() { ui.stack.pop(); rerender(); }
 function popAll() { ui.stack = []; rerender(); }
 function backToDraft() { while (page() && page().view !== 'meal-form') ui.stack.pop(); rerender(); }
@@ -51,13 +51,64 @@ export function render(root, refresh) {
 
   const p = page();
   if (p) {
-    root.innerHTML = `<div class="screen food">${PAGES[p.view](p)}</div>`;
+    root.innerHTML = `<div class="screen food food-sub paper-desk"><div class="pg-details paper">${PAGES[p.view](p)}</div></div>`;
     if (p.view === 'pick') fillPickList(p);
     if (p.view === 'foods') fillFoodsList();
     return;
   }
-  root.innerHTML = `<div class="screen food">${renderDay()}</div>`;
+  root.innerHTML = `<div class="screen food">${scene()}<div class="pg-details paper">${renderDay()}</div></div>`;
   ui.slide = '';
+}
+
+/** A page from ⋯ or Add food is open: the shell hides the dots and stops page swipes. */
+export const inPage = () => !!page();
+
+// ---------- Scene: the table ----------
+// Every entry on the shown day is a plate with its emoji. The shaker fills with protein; the fry cartons are
+// this week's fast food passes.
+const PLATE = `<svg class="sc-plate__dish" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" fill="#f4f1ec"/><circle cx="100" cy="100" r="96" fill="none" stroke="#d8d2c8" stroke-width="2"/>
+  <circle cx="100" cy="100" r="74" fill="#fbfaf7"/><circle cx="100" cy="100" r="74" fill="none" stroke="#e7e2d9" stroke-width="3"/>
+  <path d="M40 46 A80 80 0 0 1 104 22" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/></svg>`;
+const carton = (on, over) => `<svg class="sc-carton${on ? '' : ' is-off'}${over ? ' is-over' : ''}" viewBox="0 0 30 40" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<rect x="${5 + i * 4}" y="${2 + (i % 2) * 4}" width="3.5" height="20" rx="1" fill="#f5c542"/>`).join('')}<path d="M3 14 H27 L24 39 H6Z" fill="${over ? '#7f1d1d' : '#d72631'}"/><path d="M9 22 q6 6 12 0" stroke="#f5c542" stroke-width="2.5" fill="none"/></svg>`;
+
+function scene() {
+  const g = F.getGoals();
+  const entries = F.entriesFor(ui.date);
+  const day = L.totals(entries);
+  const left = Math.round(g.calGoal - day.cal);
+  const order = (e) => (e.loggedAt ? new Date(e.loggedAt).getTime() : L.MEALS.indexOf(e.meal));
+  const list = [...entries].sort((a, b) => order(a) - order(b));
+  const plates = list.map((e, i) => `<button class="sc-plate" data-f="edit-entry" data-id="${e.id}" style="--i:${i}">
+      <span class="sc-plate__wrap">${PLATE}<span class="sc-plate__emo">${F.emojiOf(e) || DEFAULT_EMOJI}</span></span>
+      <span class="sc-tag">${esc(e.name)}<small>${[loggedTime(e), `${fmt(e.cal)} cal`, `${fmt(e.protein)} g`].filter(Boolean).join(' · ')}</small></span></button>`).join('');
+  const p = Math.max(0, Math.min(1, day.protein / g.proteinGoal));
+  const max = g.fastFoodMax || 2, week = F.fastFoodWeek(ui.date);
+  const cartons = Array.from({ length: Math.max(max, week) }, (_, i) => carton(i < week, i >= max)).join('');
+  const d = L.fromISODate(ui.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  const isToday = ui.date === today();
+  return `<div class="scene sc-food">
+    <div class="sc-head">
+      <div class="sc-kicker">Food · ${isToday ? d : `${dayTitle(ui.date)}, ${d.replace(/^\w+, /, '')}`}</div>
+      <div class="sc-row">
+        <div><div class="sc-big${left < 0 ? ' is-over' : ''}" data-testid="scene-left">${fmt(Math.abs(left))}</div>
+          <div class="sc-sub">${left < 0 ? 'calories over' : 'calories left'} · ${fmt(day.cal)} eaten</div></div>
+        <div class="sc-shaker" role="img" aria-label="Protein ${fmt(day.protein)} of ${fmt(g.proteinGoal)} grams">
+          <svg viewBox="0 0 52 88" aria-hidden="true"><defs><clipPath id="sc-cup"><path d="M8 22 H44 L41 84 H11Z"/></clipPath></defs>
+            <rect x="12" y="2" width="28" height="10" rx="3" fill="#2f5a3c"/><path d="M6 12 H46 V22 H6Z" fill="#22452d"/>
+            <path d="M8 22 H44 L41 84 H11Z" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
+            <rect x="0" y="${84 - p * 62}" width="52" height="${p * 62}" fill="#f5efe6" clip-path="url(#sc-cup)" class="sc-shaker__fill"/>
+            <line x1="6" x2="46" y1="${84 - (g.proteinMin / g.proteinGoal) * 62}" y2="${84 - (g.proteinMin / g.proteinGoal) * 62}" stroke="#e8b04a" stroke-width="1.5" stroke-dasharray="3 3"/></svg>
+          <span>${fmt(day.protein)}<small>/${fmt(g.proteinGoal)} g</small></span></div>
+      </div>
+      <div class="sc-bar${day.cal > g.calGoal * (1 + g.calRange / 100) ? ' is-over' : ''}"><i style="width:${Math.min(100, (day.cal / g.calGoal) * 100)}%"></i></div>
+    </div>
+    <div class="sc-table">${plates}<button class="sc-plate sc-plate--next" data-f="open-pick"><span class="sc-next">+ ${list.length ? 'Next' : 'First'} meal</span></button></div>
+    <div class="sc-foot">
+      <button class="sc-fries" data-f="ff-add" aria-label="Log a fast food meal">${cartons}<span>Fast food ${week}/${max}<small>tap to log one</small></span></button>
+    </div>
+    <div class="sc-acts"><button class="sc-btn sc-btn--main" data-f="open-pick">${icon('plus')}Add food</button><button class="sc-btn" data-menu="food" aria-label="Saved foods, meals and goals">${icon('more')}</button></div>
+    <div class="sc-more">${icon('next', 'sc-more__chev')}<span>Your day</span></div>
+  </div>`;
 }
 
 const PAGES = {
@@ -132,7 +183,6 @@ function hero(day) {
   const cal = L.progress(day.cal, g.calGoal);
   const pro = L.progress(day.protein, g.proteinGoal);
   const hits = Auto.hitsFor(ui.date);
-  const oz = F.waterFor(ui.date);
   const lo = Math.round(g.calGoal * (1 - g.calRange / 100)), hi = Math.round(g.calGoal * (1 + g.calRange / 100));
   // level: 0 not yet, 1 Minimum (half check), 2 Full
   const tick = (lv, label, hint) => `<span class="food-hit${lv ? ' is-on' : ''}"><span class="imp-check${lv === 2 ? ' is-on' : lv === 1 ? ' is-min' : ''}">${icon('check')}</span><span>${label}${lv === 1 ? ' · 2-min' : ''}<small>${hint}</small></span></span>`;
@@ -143,11 +193,7 @@ function hero(day) {
       ${xpbar(Math.round(cal.pct * 100), cal.over ? 'imp-xpbar--over' : '')}</div>
     <div class="food-bar"><div class="food-bar__top"><span class="imp-label food-p">Protein</span><span class="food-val" data-testid="pro-val">${fmt(pro.eaten)} <small>/ ${fmt(pro.goal)} g</small></span></div>
       ${xpbar(Math.round(pro.pct * 100), 'imp-xpbar--protein')}</div>
-    <div class="food-bar"><div class="food-bar__top"><span class="imp-label food-w">Water</span><span class="food-val" data-testid="water-val">${fmtOz(oz)} <small>/ ${fmt(g.waterGoal)} oz</small></span></div>
-      ${xpbar(Math.min(100, Math.round((oz / g.waterGoal) * 100)), 'imp-xpbar--water')}
-      <div class="food-water"><span class="food-unit"><input class="imp-input" id="water-oz" type="number" inputmode="decimal" min="1" aria-label="Ounces of water" value="${esc(g.lastWaterOz ?? '')}" placeholder="oz"><span>oz</span></span>
-        <button class="imp-btn imp-btn--secondary food-water-plus" data-f="water-add" aria-label="Add water">${icon('plus')}</button></div></div>
-    <div class="food-hits">${tick(hits['food:calories'], 'Hit calories', `${fmt(lo)}–${fmt(hi)} · 2-min ${fmt(lo)}–${fmt(g.calMax || 0)}`)}${tick(hits['food:protein'], 'Hit protein', `${fmt(g.proteinGoal)} g · 2-min ${fmt(g.proteinMin)} g`)}${tick(hits['food:water'], 'Hit water', `${fmt(g.waterGoal)} oz · 2-min ${fmt(g.waterMin || 0)} oz`)}</div>
+    <div class="food-hits">${tick(hits['food:calories'], 'Hit calories', `${fmt(lo)}–${fmt(hi)} · 2-min ${fmt(lo)}–${fmt(g.calMax || 0)}`)}${tick(hits['food:protein'], 'Hit protein', `${fmt(g.proteinGoal)} g · 2-min ${fmt(g.proteinMin)} g`)}</div>
   </div>`;
 }
 
@@ -176,7 +222,7 @@ function renderDay() {
   const list = [...entries].sort((a, b) => order(a) - order(b));
   const rows = list.length ? list.map((e) => `
     <button class="food-row" data-f="edit-entry" data-id="${e.id}">
-      <span class="food-row__mid"><span class="food-row__name">${esc(e.name)}</span><span class="food-row__sub">${[loggedTime(e), e.kind === 'quick' ? '' : entryDetail(e)].filter(Boolean).join(' · ')}</span></span>
+      <span class="food-emo">${F.emojiOf(e) || DEFAULT_EMOJI}</span><span class="food-row__mid"><span class="food-row__name">${esc(e.name)}</span><span class="food-row__sub">${[loggedTime(e), e.kind === 'quick' ? '' : entryDetail(e)].filter(Boolean).join(' · ')}</span></span>
       <span class="food-row__val"><span class="food-c">${fmt(e.cal)}</span><span class="food-p">${fmt(e.protein)} g</span></span>
     </button>`).join('')
     : `<p class="food-empty">Nothing logged ${ui.date === today() ? 'today' : 'this day'} yet.</p>`;
@@ -205,7 +251,7 @@ function renderFoods() {
 
 const foodRows = (foods, act) => foods.map((f) => `
   <button class="food-row" data-f="${act}" data-id="${f.id}">
-    <span class="food-row__mid"><span class="food-row__name">${esc(f.name)}</span><span class="food-row__sub">per ${fmt(f.servingGrams)} g serving</span></span>
+    <span class="food-emo">${f.emoji || DEFAULT_EMOJI}</span><span class="food-row__mid"><span class="food-row__name">${esc(f.name)}</span><span class="food-row__sub">per ${fmt(f.servingGrams)} g serving</span></span>
     <span class="food-row__val"><span class="food-c">${fmt(f.cal)} cal</span><span class="food-p">${fmt(f.protein)} g</span></span>
   </button>`).join('');
 
@@ -323,6 +369,9 @@ function renderLog(p) {
     </div>`)}`;
 }
 
+// The emoji button on the food and quick add forms (what shows on the plate)
+const emojiBtn = (e) => `<button class="emo-btn${e ? ' is-set' : ''}" type="button" data-f="emoji" aria-label="Pick an emoji"><span>${e || DEFAULT_EMOJI}</span><small>${e ? 'Change' : 'Emoji'}</small></button>`;
+
 function renderQuick(p) {
   const src = p.entryId ? F.getEntry(p.entryId) : p.itemIndex != null ? draftPage().draft.items[p.itemIndex] : null;
   const val = (k) => (src ? (k === 'label' ? (src.name === 'Quick add' ? '' : src.name) : src[k]) : '');
@@ -330,7 +379,7 @@ function renderQuick(p) {
   const cta = src ? 'Save changes' : p.toDraft ? 'Add to meal' : 'Add';
   return `${nav(title)}
     ${box(title, `<div class="food-stack">
-      <label class="imp-field"><span class="imp-label">Label (optional)</span><input class="imp-input" id="q-label" placeholder="e.g. Coffee with milk" value="${esc(val('label'))}" autocomplete="off"></label>
+      <div class="emo-field">${emojiBtn(p.emoji ?? src?.emoji)}<label class="imp-field"><span class="imp-label">Label (optional)</span><input class="imp-input" id="q-label" placeholder="e.g. Coffee with milk" value="${esc(val('label'))}" autocomplete="off"></label></div>
       <div class="imp-field-row">${field('q-cal', 'Calories', val('cal'), 'cal', 'numeric', 'food-c')}${field('q-pro', 'Protein', val('protein'), 'g', 'numeric', 'food-p')}</div>
       <p class="food-err" id="q-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" data-f="save-quick">${cta}</button>
@@ -343,7 +392,7 @@ function renderFoodForm(p) {
   const v = (k) => (f ? f[k] : '');
   return `${nav(f ? 'Edit food' : 'New food')}
     ${box(f ? 'Edit food' : 'New food', `<div class="food-stack">
-      <label class="imp-field"><span class="imp-label">Name</span><input class="imp-input" id="f-name" placeholder="e.g. Chicken breast" value="${esc(v('name'))}" autocomplete="off"></label>
+      <div class="emo-field">${emojiBtn(p.emoji ?? f?.emoji)}<label class="imp-field"><span class="imp-label">Name</span><input class="imp-input" id="f-name" placeholder="e.g. Chicken breast" value="${esc(v('name'))}" autocomplete="off"></label></div>
       ${field('f-grams', 'Serving size', v('servingGrams'), 'g', 'decimal')}
       <div class="imp-field-row">${field('f-cal', 'Cal / serving', v('cal'), 'cal', 'numeric', 'food-c')}${field('f-pro', 'Protein / serving', v('protein'), 'g', 'decimal', 'food-p')}</div>
       <p class="food-err" id="f-err"></p>
@@ -476,16 +525,15 @@ export function bind(root) {
       case 'ff-undo':
         if (F.removeFastFood(ui.date)) { rerender(); toast(`Removed · ${F.fastFoodWeek(ui.date)}/${F.getGoals().fastFoodMax || 2} this week`); }
         break;
-      case 'water-add': {
-        const input = document.getElementById('water-oz');
-        const oz = Number(input?.value);
-        if (!(oz > 0) || oz > 400) { toast('Type how many oz'); input?.focus(); break; }
-        F.saveGoals({ lastWaterOz: oz }); // next time the box starts at this amount
-        const oz0 = F.waterFor(ui.date);
-        const after = changed(ui.date, () => F.addWater(ui.date, oz));
-        rerender();
-        if (!waterWin(oz0, F.waterFor(ui.date), F.getGoals().waterGoal)) toast(`+${fmtOz(oz)} oz water`);
-        after();
+      case 'emoji': {
+        const pg = p;
+        pickEmoji(pg.emoji ?? el.querySelector('span')?.textContent).then((e) => {
+          if (!e || page() !== pg) return;
+          pg.emoji = e;
+          el.classList.add('is-set');
+          el.querySelector('span').textContent = e;
+          el.querySelector('small').textContent = 'Change';
+        });
         break;
       }
       case 'open-pick': push({ view: 'pick' }); break;
@@ -539,6 +587,8 @@ export function bind(root) {
         if (protein < 0) { err.textContent = 'Protein must be 0 or more.'; break; }
         const label = document.getElementById('q-label').value.trim();
         const data = { cal: Math.round(cal), protein: Math.round(protein || 0) };
+        const emoji = p.emoji ?? (p.entryId ? F.getEntry(p.entryId)?.emoji : undefined);
+        if (emoji) data.emoji = emoji;
         if (p.toDraft) {
           saveDraftItem(p, { kind: 'quick', name: label || 'Quick add', ...data });
         } else if (p.entryId) {
@@ -568,7 +618,7 @@ export function bind(root) {
         if (!(servingGrams > 0)) { err.textContent = 'Serving size must be more than 0 g.'; break; }
         if (!(cal >= 0)) { err.textContent = 'Enter calories per serving.'; break; }
         if (!(protein >= 0)) { err.textContent = 'Enter protein per serving (0 is fine).'; break; }
-        const food = F.saveFood({ id: p.foodId, name, servingGrams, cal, protein });
+        const food = F.saveFood({ id: p.foodId, name, servingGrams, cal, protein, emoji: p.emoji ?? F.getFood(p.foodId)?.emoji });
         if (p.thenLog) { ui.stack.pop(); openLogNew(food, p.toDraft); } else { pop(); toast(p.foodId ? 'Food saved' : 'Food created'); }
         break;
       }
