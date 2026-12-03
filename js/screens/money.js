@@ -103,21 +103,24 @@ function goalPanel(s) {
   </div></section>`;
 }
 
+const isSunday = () => fromDayKey(today()).getDay() === 0;
+
 // This week: the two money jobs as tick boxes. Tap one to do it (check-in sheet / Payday page).
 function weekPanel(s) {
   const [ws, we] = periodRange('weekly');
   const ci = L.checkins(s).filter((e) => !e.source && e.date >= ws && e.date <= we).pop();
-  const paid = thisWeekPaydays(s).pop();
-  const next = L.nextPayday(s.settings.pay, today());
-  const when = next === today() ? 'today' : next ? shortDate(next) : '';
-  const row = (done, m, page, title, sub) => `<button class="mon-week__row${done ? ' is-done' : ''}" data-m="${m}"${page ? ` data-page="${page}"` : ''}>
+  const paid = thisWeekPaydays(s);
+  const sunday = isSunday();
+  const row = (done, m, page, title, sub, wait = false) => `<button class="mon-week__row${done ? ' is-done' : ''}${wait ? ' is-wait' : ''}" data-m="${m}"${page ? ` data-page="${page}"` : ''}>
       <span class="imp-check${done ? ' is-on' : ''}">${icon('check')}</span>
       <span class="mon-row__mid"><span class="mon-week__title">${title}</span><span class="mon-row__sub">${esc(sub)}</span></span>${icon('next', 'mon-row__go')}</button>`;
-  const ciSub = ci ? `Done ${shortDate(ci.date)}` : we === today() ? 'Today' : `Due ${shortDate(we)}`;
-  const paySub = paid ? `Done ${shortDate(paid.date)} · ${paid.splits.map((x) => `${acctName(s, x.account)} ${money(s, x.amount)}`).join(' · ')}`
-    : `${when ? `Payday ${when} · ` : ''}${paydayRule(s)}`;
-  return box('This week', `${row(!!ci, 'checkin', '', 'Sunday check-in', ciSub)}${row(!!paid, 'page', 'payday', 'Split my paycheck', paySub)}`,
-    `${(ci ? 1 : 0) + (paid ? 1 : 0)}/2`);
+  // The check-in opens on Sunday only; a paycheck can be logged any day (as many as come in)
+  const ciSub = ci ? `Done ${shortDate(ci.date)}` : sunday ? 'Today' : `Opens ${shortDate(we)}`;
+  const paySub = paid.length
+    ? paid.map((e) => `${shortDate(e.date).replace(/,.*/, '')} ${money(s, e.amount)}`).join(' · ') + ' · tap to log another'
+    : `Any day · ${paydayRule(s)}`;
+  return box('This week', `${row(!!ci, 'checkin', '', 'Sunday check-in', ciSub, !ci && !sunday)}${row(paid.length > 0, 'page', 'payday', 'Log a paycheck', paySub)}`,
+    `${(ci ? 1 : 0) + (paid.length ? 1 : 0)}/2`);
 }
 
 // The weekly check-in: what you spent and saved, worked out from your bank balances
@@ -316,12 +319,8 @@ function paydayRow(s) {
     return `<button class="mon-row" data-m="page" data-page="settings">${icon('calendar', 'mon-row__icon')}
       <span class="mon-row__mid"><span class="mon-row__name">Set up paydays</span><span class="mon-row__sub">Pay schedule</span></span>${icon('next', 'mon-row__go')}</button>`;
   }
-  const next = L.nextPayday(s.settings.pay, today());
-  const when = next === today() ? 'today' : next ? shortDate(next) : '—';
-  const sub = paydayRule(s);
-  return `<div class="mon-row mon-payrow">${icon('calendar', 'mon-row__icon')}
-    <span class="mon-row__mid"><span class="mon-row__name">Next payday ${esc(when)}</span><span class="mon-row__sub">${esc(sub)}</span></span>
-</div>`;
+  return `<button class="mon-row mon-payrow" data-m="page" data-page="payday">${icon('cash', 'mon-row__icon')}
+    <span class="mon-row__mid"><span class="mon-row__name">Paycheck split</span><span class="mon-row__sub">${esc(paydayRule(s))}</span></span>${icon('next', 'mon-row__go')}</button>`;
 }
 
 // Card cash back: the estimate for this month so far, and a quick "Log" for the deposit when it lands
@@ -378,6 +377,7 @@ function openCashback(e = null) {
 
 // Sunday check-in: type what the bank shows for each account (filled in with what Improve expects)
 function openCheckin(e = null, source = e?.source || null) {
+  if (!e && !source && !isSunday()) return toast(`The check-in opens on Sunday (${shortDate(periodRange('weekly')[1])})`);
   const s = M.getState();
   const exp = e ? e.balances : L.balances(s);
   const upd = source === 'update';
@@ -517,15 +517,14 @@ function cashbackBox(s) {
 }
 
 // ---------- Payday ----------
-// Each Friday: type the paycheck and the Spend (checking) balance; Improve says how much goes where in Greenlight.
+// Any day a paycheck comes in: type it and the Spend (checking) balance; Improve says how much goes where in Greenlight.
 const thisWeekPaydays = (s) => { const [a, b] = periodRange('weekly'); return L.paydays(s).filter((e) => e.date >= a && e.date <= b); };
 
 // What's typed on the Payday page (kept across re-renders), with the defaults filled in
 function paydayInputs(s) {
   const pd = s.settings.payday;
-  const done = thisWeekPaydays(s).pop(); // already marked this week: show what was logged
-  const amtRaw = ui.pd?.['pd-amt'] ?? String((done ? done.amount : pd.last) / 100);
-  const balRaw = ui.pd?.['pd-bal'] ?? String((done ? done.payday.balance : L.balances(s).checking ?? 0) / 100);
+  const amtRaw = ui.pd?.['pd-amt'] ?? String(pd.last / 100);
+  const balRaw = ui.pd?.['pd-bal'] ?? String((L.balances(s).checking ?? 0) / 100);
   return { amtRaw, balRaw, amount: L.toCents(amtRaw || '0'), bal: L.toCents(balRaw || '0') };
 }
 
@@ -541,9 +540,8 @@ function paydayCards(s) {
   const x = paydayResult(s);
   if (!x) return '<p class="mon-empty">Type your paycheck and Spend balance.</p>';
   const bal = L.balances(s);
-  const done = !!thisWeekPaydays(s).length && !ui.pd;
   const card = (id, kind, amt, after) => `<div class="mon-pdcard mon-pdcard--${kind}"><span class="mon-pdcard__name">${esc(acctName(s, id))}</span>
-    <b class="mon-pdcard__amt${money(s, amt).length > 7 ? ' is-long' : ''}">${money(s, amt)}</b>${done ? '' : `<span class="mon-pdcard__after">→ ${money(s, after)}</span>`}</div>`;
+    <b class="mon-pdcard__amt${money(s, amt).length > 7 ? ' is-long' : ''}">${money(s, amt)}</b><span class="mon-pdcard__after">→ ${money(s, after)}</span></div>`;
   const invBal = x.inv ? bal[x.inv] ?? 0 : 0;
   const savAmt = x.r.savings + (x.inv ? 0 : x.r.investing);
   const cards = card('checking', 'chk', x.r.checking, x.bal + x.r.checking) + card('savings', 'sav', savAmt, (bal.savings ?? 0) + savAmt)
@@ -567,7 +565,7 @@ function paydayTotalsBox(s) {
       <div><span>${esc(acctName(s, 'savings'))}</span><b>${money(s, t.yearSavings)}</b></div>
       ${inv ? `<div><span>${esc(acctName(s, inv))}</span><b>${money(s, t.yearInvesting)}</b></div>` : ''}
     </div>
-    <p class="mon-note">${t.fromPreview ? 'Pace = this paycheck\'s split, every Friday. Your logged paydays take over once you mark one done.' : `Pace = your last ${Math.min(4, t.paydays)} payday${Math.min(4, t.paydays) === 1 ? '' : 's'} (${money(s, t.pace.savings)} saved${inv ? ` · ${money(s, t.pace.investing)} invested` : ''} each), every Friday for 52 weeks.`}</p>`);
+    <p class="mon-note">${t.fromPreview ? 'Pace = this paycheck\'s split, once a week. Your logged paydays take over once you mark one done.' : `Pace = your last ${Math.min(4, t.paydays)} payday${Math.min(4, t.paydays) === 1 ? '' : 's'} (${money(s, t.pace.savings)} saved${inv ? ` · ${money(s, t.pace.investing)} invested` : ''} each), once a week for 52 weeks.`}</p>`);
 }
 
 function paydayHistory(s) {
@@ -591,17 +589,17 @@ function paydaySettingsBox(s) {
 
 function paydayPage(s) {
   const { amtRaw, balRaw } = paydayInputs(s);
-  const done = thisWeekPaydays(s).pop();
+  const week = thisWeekPaydays(s);
   return `${box('This paycheck', `<div class="mon-stack">
       <div class="imp-field-row">
         <label class="imp-field"><span class="imp-label">Paycheck</span><span class="food-unit"><input class="imp-input mon-amt" id="pd-amt" inputmode="decimal" value="${esc(amtRaw)}" autocomplete="off"><span>${esc(s.settings.currency)}</span></span></label>
         <label class="imp-field"><span class="imp-label">${esc(acctName(s, 'checking'))} balance now</span><span class="food-unit"><input class="imp-input mon-amt" id="pd-bal" inputmode="decimal" value="${esc(balRaw)}" autocomplete="off"><span>${esc(s.settings.currency)}</span></span></label>
       </div>
-      <p class="mon-note">${done && !ui.pd ? 'This week\'s payday, as you logged it.' : 'Filled in from Improve. Change the balance to what Greenlight shows if you\'ve spent since.'}</p>
+      <p class="mon-note">Log it any day it comes in. Filled in from Improve: change the balance to what Greenlight shows if you've spent since.</p>
       <div id="pd-out">${paydayCards(s)}</div>
       <p class="food-err" id="pd-err"></p>
-      ${done && !ui.pd ? `<div class="mon-pddone"><span class="mon-done">${icon('check')}Marked done ${shortDate(done.date)}</span><button class="mon-link" data-m="edit" data-id="${done.id}">Undo</button></div>`
-        : `<button class="imp-btn imp-btn--primary imp-btn--block" data-m="payday-done">${icon('check')}Mark as done</button>`}</div>`)}
+      ${week.length ? `<p class="mon-done">${icon('check')}This week: ${week.map((e) => `${shortDate(e.date).replace(/,.*/, '')} ${money(s, e.amount)}`).join(' · ')}</p>` : ''}
+      <button class="imp-btn imp-btn--primary imp-btn--block" data-m="payday-done">${icon('check')}Mark as done</button></div>`)}
     <div id="pd-tot">${paydayTotalsBox(s)}</div>
     ${paydayHistory(s)}
     ${paydaySettingsBox(s)}`;
@@ -639,7 +637,7 @@ function markPayday() {
   }, [today()]);
   ui.pd = null;
   rerender();
-  toast('Payday logged');
+  toast('Paycheck logged');
 }
 
 function undoPayday(e) {
@@ -783,10 +781,8 @@ export function bind(root) {
     if (!mine()) return;
     const t = ev.target;
     if (ui.page === 'payday' && (t.id === 'pd-amt' || t.id === 'pd-bal')) {
-      const first = !ui.pd;
       ui.pd = { ...(ui.pd || {}), [t.id]: t.value };
-      if (first && thisWeekPaydays(M.getState()).length) { rerender(); const el = ctx.root.querySelector('#' + t.id); el?.focus(); el?.setSelectionRange?.(el.value.length, el.value.length); } // another paycheck this week
-      else updatePayday();
+      updatePayday();
     }
   });
 
