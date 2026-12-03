@@ -23,4 +23,10 @@ export function setMinWords(n) {
   store.set(KEY, j);
 }
 
+export function setShortWords(n) {
+  const j = getJournal();
+  j.settings.shortWords = n;
+  store.set(KEY, j);
+}
+
 export const wordCount = (text) => (text.trim() ? text.trim().split(/\s+/).length : 0);

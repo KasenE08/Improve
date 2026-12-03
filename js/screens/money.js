@@ -5,7 +5,8 @@ import { recheckMoney } from '../money/autocheck.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
 import { dayKey, fromDayKey, periodRange } from '../dates.js';
-import { esc, icon, xpbar, toast, sheet } from '../ui.js';
+import { esc, icon, toast, sheet, pageTop } from '../ui.js';
+import { roadScene, mountRoad, showRoad } from '../scenes/road.js';
 
 const KIND = { expense: 'Expense', income: 'Paycheck', saving: 'To savings', transfer: 'Move' };
 
@@ -42,8 +43,10 @@ const nav = (title) => `<div class="food-nav mon-pagenav"><button class="food-ba
 export function render(root, refresh) {
   ctx = { root, refresh };
   const s = M.getState();
-  const body = ui.page === 'settings' ? nav('Cash back & settings') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : main(s);
-  root.innerHTML = `<div class="screen money">${body}</div>`;
+  const body = ui.page === 'settings' ? nav('Cash back & settings') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : '';
+  root.innerHTML = ui.page ? `<div class="screen money money-sub roadside"><div class="pg-details">${body}</div></div>`
+    : `<div class="screen money">${scene(s)}<div class="pg-details roadside">${main(s)}</div></div>`;
+  if (!ui.page) mountRoad(root, !!root.closest('.pg')?.classList.contains('is-active'));
   // Settings: put back anything typed before switching pay schedule or saving mode
   if (ui.page === 'settings' && ui.typed) {
     for (const [id, v] of Object.entries(ui.typed)) { const el = root.querySelector('#' + id); if (el) el.value = v; }
@@ -53,13 +56,32 @@ function keepTyped() {
   ui.typed = { ...(ui.typed || {}) };
   for (const el of ctx.root.querySelectorAll('.money input[id]')) ui.typed[el.id] = el.value;
 }
+/** A page (Payday, settings) is open: the shell hides the dots and stops page swipes. */
+export const inPage = () => !!ui.page;
+/** The Money page came into view: the bike rides if the balance changed. */
+export const onShow = () => showRoad();
+
+// The road: the savings goal as a trip. Buttons: log a paycheck, the Sunday check-in, ⋯
+function scene(s) {
+  const g = s.settings.goal;
+  const have = L.balances(s)[g.account] ?? 0;
+  const [ws, we] = periodRange('weekly');
+  const ci = L.checkins(s).filter((e) => !e.source && e.date >= ws && e.date <= we).pop();
+  const acts = !s.accounts?.length
+    ? `<button class="sc-btn sc-btn--main" data-m="acct-setup">Set up accounts</button><button class="sc-btn" data-menu="money" aria-label="Goal, paychecks and cash back">${icon('more')}</button>`
+    : `<button class="sc-btn sc-btn--main" data-m="page" data-page="payday">${icon('plus')}Paycheck</button>
+       <button class="sc-btn${ci ? ' is-done' : ''}" data-m="checkin">${ci ? `${icon('check')}Checked in` : isSunday() ? 'Check in' : 'Check-in Sun'}</button>
+       <button class="sc-btn" data-menu="money" aria-label="Goal, paychecks and cash back">${icon('more')}</button>`;
+  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts });
+}
+
 /** Leaving Money: start on the main page next time. */
 export const reset = () => { ui.page = null; ui.month = today().slice(0, 7); };
 
 function openPage(page) {
   ui.page = page; ui.cbAcct = null; ui.split = null; ui.typed = null; ui.pd = null;
   rerender();
-  window.scrollTo(0, 0);
+  pageTop(ctx.root);
 }
 
 /** ⋯ in the top bar: the savings goal, and paychecks & cash back. */
@@ -88,20 +110,6 @@ const money = (s, c) => L.fmtMoney(c, s.settings.currency);
 const monthNav = () => `<div class="mon-nav"><button class="food-back" data-m="month" data-dir="-1" aria-label="Previous month">${icon('prev')}</button>
   <span class="mon-nav__title">${esc(L.monthLabel(ui.month))}</span>
   <button class="food-back" data-m="month" data-dir="1" aria-label="Next month" ${ui.month >= today().slice(0, 7) ? 'disabled' : ''}>${icon('next')}</button></div>`;
-
-// The savings goal bar (e.g. the motorcycle): that account's balance toward the target
-function goalPanel(s) {
-  const g = s.settings.goal;
-  const have = L.balances(s)[g.account] ?? 0;
-  const p = g.target > 0 ? Math.min(100, Math.round((have / g.target) * 100)) : 0;
-  const left = g.target - have;
-  return `<section class="imp-panel mon-goal" data-m="goal"><div class="imp-panel__body">
-    <div class="mon-goal__top"><span class="mon-goal__name">${icon('star')}${esc(g.name)}</span><span class="mon-goal__pct">${p}%</span></div>
-    <div class="mon-goal__big">${money(s, have)} <small>of ${money(s, g.target)}</small></div>
-    ${xpbar(p, 'mon-goal__bar')}
-    <p class="mon-goal__sub">${left > 0 ? `${money(s, left)} to go · in ${esc(acctName(s, g.account))}` : 'Goal reached'}</p>
-  </div></section>`;
-}
 
 const isSunday = () => fromDayKey(today()).getDay() === 0;
 
@@ -197,8 +205,8 @@ function graphPanel(s) {
 }
 
 function main(s) {
-  if (!s.accounts?.length) return `${goalPanel(s)}${accountsPanel(s)}`;
-  return `${goalPanel(s)}${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
+  if (!s.accounts?.length) return `${accountsPanel(s)}`;
+  return `${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
 }
 
 // ---- Accounts ----
@@ -817,7 +825,7 @@ function saveSettings(s) {
   ui.typed = null;
   ui.page = null;
   changed(() => M.saveSettings({ currency, cashback, setup: true }));
-  window.scrollTo(0, 0);
+  pageTop(ctx.root);
   toast('Settings saved');
 }
 

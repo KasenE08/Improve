@@ -1,6 +1,6 @@
 // Improve service worker. Scope is this folder only (/Improve/), set by its location.
 // Bump VERSION on every deploy so phones pick up the new files.
-const VERSION = 'v77';
+const VERSION = 'v78';
 // The dev preview (/Improve/dev/) keeps its own caches so the two never delete each other's.
 const DEV = /\/dev\//.test(self.location.pathname);
 const PREFIX = DEV ? 'imp-dev-cache-' : 'imp-cache-'; // only caches with this prefix are ever touched
@@ -11,13 +11,17 @@ const FILES = [
   'index.html',
   'manifest.webmanifest',
   'css/app.css',
+  'css/shell.css',
+  'css/scenes.css',
   'css/food.css',
   'css/money.css',
   'css/journal.css',
   'assets/css/tokens.css',
   'assets/css/components.css',
   'assets/icons/icons.svg',
-  'assets/fonts/inter-latin-var.woff2',
+  'assets/fonts/fraunces-latin-var.woff2',
+  'assets/fonts/nunito-sans-latin-var.woff2',
+  'assets/fonts/nunito-latin-var.woff2',
   'assets/app-icons/icon-192.png',
   'assets/app-icons/icon-512.png',
   'assets/app-icons/apple-touch-icon.png',
@@ -40,6 +44,9 @@ const FILES = [
   'js/stats.js',
   'js/backup.js',
   'js/screens/food.js',
+  'js/screens/water.js',
+  'js/scenes/road.js',
+  'js/emoji.js',
   'js/food/logic.js',
   'js/food/store.js',
   'js/food/import.js',

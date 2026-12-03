@@ -47,8 +47,9 @@ export function saveGoals(g) {
 // ---------- Saved foods ----------
 export const getFood = (id) => state.foods.find((f) => f.id === id);
 
-export function saveFood({ id, name, servingGrams, cal, protein }) {
+export function saveFood({ id, name, servingGrams, cal, protein, emoji }) {
   const food = { id: id || uid(), name: name.trim(), servingGrams, cal, protein };
+  if (emoji) food.emoji = emoji; // what shows on the plate
   const i = state.foods.findIndex((f) => f.id === food.id);
   if (i >= 0) state.foods[i] = food; else state.foods.push(food);
   save();
@@ -66,13 +67,15 @@ export function logFood(food, { date, meal, unit, amount }) {
   const snapshot = { servingGrams: food.servingGrams, cal: food.cal, protein: food.protein };
   const entry = { id: uid(), kind: 'food', foodId: food.id, name: food.name, date, meal, unit, amount, snapshot,
     ...scale(snapshot, unit, amount), loggedAt: new Date().toISOString() };
+  if (food.emoji) entry.emoji = food.emoji;
   state.entries.push(entry);
   save();
   return entry;
 }
 
-export function quickAdd({ date, meal, label, cal, protein }) {
+export function quickAdd({ date, meal, label, cal, protein, emoji }) {
   const entry = { id: uid(), kind: 'quick', name: label.trim() || 'Quick add', date, meal, cal, protein, loggedAt: new Date().toISOString() };
+  if (emoji) entry.emoji = emoji;
   state.entries.push(entry);
   save();
   return entry;
@@ -94,6 +97,9 @@ export function deleteEntry(id) {
 }
 
 export const entriesFor = (date) => state.entries.filter((e) => e.date === date);
+
+/** The emoji on an entry's plate: its own, else its saved food's, else a plain plate */
+export const emojiOf = (e) => e.emoji || (e.foodId && getFood(e.foodId)?.emoji) || '';
 
 export function addEntries(items, { date, meal }) {
   const loggedAt = new Date().toISOString();
