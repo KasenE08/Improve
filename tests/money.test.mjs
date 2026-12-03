@@ -225,6 +225,14 @@ console.log(fails ? `${fails} FAILED` : 'all passed');
   eq(L.balanceSeries(st, undefined, { withNow: false })[0].points.map((p) => p.v), [0, 108833, 108833], 'graph: the blank Save follows the fixed amount');
   eq(L.balances(st).savings, 108833, 'balance follows too');
 }
+// ---- Totals after setting Money up fresh: start from each account's starting balance ----
+{
+  const st = { settings: { currency: '$', split: { rest: 'checking', parts: [] }, payday: { pct: { checking: 40, savings: 40, investing: 20 }, cap: 20000 } },
+    accounts: [{ id: 'checking', start: 5000, since: '2026-12-01T00:00:00Z' }, { id: 'savings', start: 120000, since: '2026-12-01T00:00:00Z' }, { id: 'inv', start: 3000, since: '2026-12-01T01:00:00Z' }],
+    entries: [{ kind: 'income', amount: 22200, date: '2026-12-02', at: '2026-12-02T18:00:00Z', splits: [{ account: 'checking', amount: 8880 }, { account: 'savings', amount: 8880 }, { account: 'inv', amount: 4440 }], payday: { balance: 5000 } }] };
+  const t = L.paydayTotals(st);
+  eq([t.saved, t.invested], [128880, 7440], 'fresh setup: totals = starting balances + paychecks since');
+}
 process.exitCode = fails ? 1 : 0;
 
 // ---- Budget months are calendar months ----

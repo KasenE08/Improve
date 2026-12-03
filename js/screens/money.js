@@ -198,7 +198,7 @@ function graphPanel(s) {
 
 function main(s) {
   if (!s.accounts?.length) return `${goalPanel(s)}${accountsPanel(s)}`;
-  return `${goalPanel(s)}${weekPanel(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
+  return `${goalPanel(s)}${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
 }
 
 // ---- Accounts ----
