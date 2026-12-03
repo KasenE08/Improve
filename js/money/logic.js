@@ -131,7 +131,9 @@ const shareOf = (e, id) => (e.splits || []).filter((x) => x.account === id).redu
  */
 export function paydayTotals(state, fallback = null) {
   const inv = investingId(state);
-  const base = state.settings.payday?.base || { savings: 0, investing: 0, at: '' };
+  // Totals start from the balances you began with: the Greenlight setup, or (after setting Money up fresh) each account's starting balance
+  const acct = (id) => (state.accounts || []).find((a) => a.id === id);
+  const base = state.settings.payday?.base || { savings: acct('savings')?.start || 0, investing: (inv && acct(inv)?.start) || 0, at: acct('savings')?.since || '' };
   const list = paydays(state).filter((e) => (e.at || '') >= (base.at || ''));
   const saved = base.savings + list.reduce((t, e) => t + shareOf(e, 'savings'), 0);
   const invested = base.investing + (inv ? list.reduce((t, e) => t + shareOf(e, inv), 0) : 0);
