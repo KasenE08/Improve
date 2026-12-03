@@ -154,3 +154,4 @@
 .mon-week__title { font: 600 16px var(--imp-font-body); }
 .mon-week__row.is-done .mon-week__title { color: var(--imp-muted); }
 .mon-week__row .mon-row__sub { white-space: normal; }
+.mon-week__row.is-wait .mon-week__title, .mon-week__row.is-wait .imp-check { opacity: .55; }

@@ -57,7 +57,7 @@ export function render(root, refresh) {
   const last = ML.lastCheckin(ms);
   const doneWeek = ML.checkedInWeek(ms);
   const chip = last ? `<span>Spent ${ML.fmtMoney(ML.weekSpent(ms, new Date(last.at)), cur)} last check-in week</span>` : '';
-  const money = card('money', goal.name, 'star', doneWeek ? 'Checked in' : 'Check in Sunday',
+  const money = card('money', goal.name, 'star', doneWeek ? 'Checked in' : new Date(`${today}T12:00`).getDay() === 0 ? 'Check in today' : 'Check in Sunday',
     `<div class="hcard__big">${ML.fmtMoney(have, cur)}<small>of ${ML.fmtMoney(goal.target, cur)}</small></div>
      ${xpbar(Math.min(100, pct(have, goal.target)), 'imp-xpbar--sm')}
      ${chip ? `<div class="chips">${chip}</div>` : ''}`);
