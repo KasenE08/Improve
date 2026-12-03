@@ -42,7 +42,7 @@ const nav = (title) => `<div class="food-nav mon-pagenav"><button class="food-ba
 export function render(root, refresh) {
   ctx = { root, refresh };
   const s = M.getState();
-  const body = ui.page === 'settings' ? nav('Paychecks & cash back') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : main(s);
+  const body = ui.page === 'settings' ? nav('Cash back & settings') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : main(s);
   root.innerHTML = `<div class="screen money">${body}</div>`;
   // Settings: put back anything typed before switching pay schedule or saving mode
   if (ui.page === 'settings' && ui.typed) {
@@ -57,7 +57,7 @@ function keepTyped() {
 export const reset = () => { ui.page = null; ui.month = today().slice(0, 7); };
 
 function openPage(page) {
-  ui.page = page; ui.cbAcct = null; ui.payFreq = null; ui.split = null; ui.typed = null; ui.pd = null;
+  ui.page = page; ui.cbAcct = null; ui.split = null; ui.typed = null; ui.pd = null;
   rerender();
   window.scrollTo(0, 0);
 }
@@ -71,7 +71,7 @@ export function openMenu() {
     title: 'Money',
     body: `<div class="group">
       ${row('goal', 'star', 'Savings goal', `${g.name} · ${money(s, g.target)}`)}
-      ${row('settings', 'piggy', 'Paychecks & cash back', s.settings.setup ? `${L.FREQS[s.settings.pay.freq]} · ${esc(paydayRule(s))}${s.settings.cashback?.rate ? ` · ${s.settings.cashback.rate}% cash back` : ''}` : 'Pay schedule, cash back')}
+      ${row('settings', 'piggy', 'Cash back & settings', s.settings.cashback?.rate ? `${s.settings.cashback.rate}% cash back` : 'Cash back, currency')}
     </div>`,
     onMount(b) {
       b.onclick = (e) => {
@@ -313,12 +313,8 @@ function paydayRule(s) {
   return `${acctName(s, 'checking')} ${pd.pct.checking}% up to ${money(s, pd.cap)} · ${acctName(s, 'savings')} ${pd.pct.savings}%${inv ? ` · ${acctName(s, inv)} ${pd.pct.investing}%` : ''}`;
 }
 
-// One line under the accounts: next payday and how it splits (split it on the Payday page)
+// One line under the accounts: how a paycheck splits (opens the Payday page)
 function paydayRow(s) {
-  if (!s.settings.setup) {
-    return `<button class="mon-row" data-m="page" data-page="settings">${icon('calendar', 'mon-row__icon')}
-      <span class="mon-row__mid"><span class="mon-row__name">Set up paydays</span><span class="mon-row__sub">Pay schedule</span></span>${icon('next', 'mon-row__go')}</button>`;
-  }
   return `<button class="mon-row mon-payrow" data-m="page" data-page="payday">${icon('cash', 'mon-row__icon')}
     <span class="mon-row__mid"><span class="mon-row__name">Paycheck split</span><span class="mon-row__sub">${esc(paydayRule(s))}</span></span>${icon('next', 'mon-row__go')}</button>`;
 }
@@ -482,21 +478,9 @@ function history(s) {
 }
 
 
+// Settings: cash back and currency (paychecks are logged any day, so there's no pay schedule)
 function settings(s) {
-  const p = s.settings.pay;
-  const f = ui.payFreq || p.freq;
-  const fields = {
-    weekly: `<label class="imp-field"><span class="imp-label">A recent payday</span><input class="imp-input" type="date" id="p-anchor" value="${p.anchor || ''}"></label>`,
-    biweekly: `<label class="imp-field"><span class="imp-label">A recent payday</span><input class="imp-input" type="date" id="p-anchor" value="${p.anchor || ''}"></label>`,
-    semimonthly: `<div class="imp-field-row"><label class="imp-field"><span class="imp-label">First day</span><input class="imp-input" id="p-d1" inputmode="numeric" value="${p.days?.[0] ?? 1}"></label>
-      <label class="imp-field"><span class="imp-label">Second day</span><input class="imp-input" id="p-d2" inputmode="numeric" value="${p.days?.[1] ?? 15}"></label></div>`,
-    monthly: `<label class="imp-field"><span class="imp-label">Day of the month</span><input class="imp-input" id="p-day" inputmode="numeric" value="${p.day ?? 1}"></label>`,
-    irregular: '<p class="mon-note">Log each paycheck when it comes. The saving habit only asks for a saving in weeks you log one.</p>',
-  }[f];
-  return `${box('Pay schedule', `<div class="mon-stack">
-      <div class="imp-seg mon-seg">${Object.entries(L.FREQS).map(([k, v]) => `<button data-m="freq" data-freq="${k}" class="${f === k ? 'is-on' : ''}">${v}</button>`).join('')}</div>
-      ${fields}</div>`)}
-    ${cashbackBox(s)}
+  return `${cashbackBox(s)}
     ${box('Other', `<div class="mon-stack">
       <label class="imp-field"><span class="imp-label">Currency symbol</span><input class="imp-input" id="s-cur" maxlength="3" value="${esc(s.settings.currency)}"></label>
       <p class="food-err" id="s-err"></p>
@@ -816,7 +800,6 @@ export function bind(root) {
       case 'acct': openAccount(el.dataset.id); break;
       case 'acct-add': openAddAccount(); break;
 
-      case 'freq': keepTyped(); ui.payFreq = el.dataset.freq; rerender(); break;
       case 'cb-acct': keepTyped(); ui.cbAcct = el.dataset.id; rerender(); break;
       case 'save-settings': saveSettings(s); break;
     }
@@ -825,31 +808,15 @@ export function bind(root) {
 
 function saveSettings(s) {
   const err = ctx.root.querySelector('#s-err');
-  const freq = ui.payFreq || s.settings.pay.freq;
-  const pay = { ...s.settings.pay, freq };
-  const num = (id) => Number(ctx.root.querySelector(id)?.value);
-  if (freq === 'weekly' || freq === 'biweekly') {
-    pay.anchor = ctx.root.querySelector('#p-anchor').value || null;
-    if (!pay.anchor) { err.textContent = 'Pick a recent payday.'; return; }
-  }
-  if (freq === 'semimonthly') {
-    pay.days = [num('#p-d1'), num('#p-d2')];
-    if (pay.days.some((d) => !(d >= 1 && d <= 31 && Number.isInteger(d)))) { err.textContent = 'Days must be 1–31.'; return; }
-  }
-  if (freq === 'monthly') {
-    pay.day = num('#p-day');
-    if (!(pay.day >= 1 && pay.day <= 31 && Number.isInteger(pay.day))) { err.textContent = 'Day must be 1–31.'; return; }
-  }
   const currency = ctx.root.querySelector('#s-cur').value.trim() || '$';
   const rateRaw = ctx.root.querySelector('#cb-rate')?.value.trim() || '';
   const rate = rateRaw ? Number(rateRaw) : 0;
   if (!(rate >= 0 && rate <= 20)) { err.textContent = 'Cash back rate must be 0–20%.'; return; }
   const cashback = { rate, account: ui.cbAcct || s.settings.cashback?.account || 'savings' };
   ui.cbAcct = null;
-  ui.payFreq = null;
   ui.typed = null;
   ui.page = null;
-  changed(() => M.saveSettings({ pay, currency, cashback, setup: true }));
+  changed(() => M.saveSettings({ currency, cashback, setup: true }));
   window.scrollTo(0, 0);
   toast('Settings saved');
 }
