@@ -14,6 +14,7 @@ let ctx; // { root, refresh }
 let shown = null; // the oz drawn last time, so the water rises from there
 let shownDay = null;
 const undo = []; // amounts added this visit (for Undo)
+const AMOUNTS = [12, 16, 30]; // the quick-add buttons, in oz
 
 export const inPage = () => false;
 export const bottleOf = (g) => g.waterBottle || 40;
@@ -35,7 +36,6 @@ export function render(root, refresh) {
   const top = Math.max(g.waterGoal * 1.12, oz * 1.04); // the glass, in oz: a little headroom above the goal
   const lvl = (v) => Math.min(100, (v / top) * 100) * 0.7; // the glass is the lower 70% of the screen; the numbers sit above it
   const st = status(oz, g);
-  const bottle = bottleOf(g);
   const d = L.fromISODate(date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   // Bubbles: fixed spots so a re-render doesn't jump
   const bubbles = Array.from({ length: 16 }, (_, i) => {
@@ -58,8 +58,7 @@ export function render(root, refresh) {
         <div class="sc-sub">of ${fmt(g.waterGoal)} oz · ${st.text}</div>
       </div>
       <div class="wt-acts">
-        <div class="wt-row"><button class="sc-btn" data-w="add" data-oz="8">+8</button><button class="sc-btn" data-w="add" data-oz="16">+16</button>
-          <button class="sc-btn sc-btn--main" data-w="add" data-oz="${bottle}">+${fmt(bottle)} bottle</button></div>
+        <div class="wt-row">${AMOUNTS.map((n, i) => `<button class="sc-btn${i === AMOUNTS.length - 1 ? ' sc-btn--main' : ''}" data-w="add" data-oz="${n}">+${n} oz</button>`).join('')}</div>
         <div class="wt-row wt-row--sm"><button class="sc-btn sc-btn--ghost" data-w="custom">Other amount</button><button class="sc-btn sc-btn--ghost" data-w="undo"${undo.length ? '' : ' disabled'}>Undo</button>
           <button class="sc-btn sc-btn--ghost" data-menu="water" aria-label="Water goals">${icon('more')}</button></div>
       </div>
@@ -96,7 +95,7 @@ function goalsPanel(g) {
   return `<section class="imp-panel glass"><header class="imp-panel__head"><h2 class="imp-panel__title">Goals</h2>
       <button class="imp-btn imp-btn--sm imp-btn--secondary" data-w="goals">Change</button></header>
     <div class="imp-panel__body"><div class="wt-goals">${row('Full', g.waterGoal)}${row('2-min', g.waterMin || 0)}${row('Bottle', bottleOf(g))}</div>
-      <p class="wt-note">"Hit water" ticks Full at the goal and 2-min at the smaller amount. The bottle button adds one bottle.</p></div></section>`;
+      <p class="wt-note">"Hit water" ticks Full at the goal and 2-min at the smaller amount. You get a "bottle down" note each time you pass another bottle's worth.</p></div></section>`;
 }
 
 function add(oz) {
