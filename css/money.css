@@ -155,3 +155,4 @@
 .mon-week__row.is-done .mon-week__title { color: var(--imp-muted); }
 .mon-week__row .mon-row__sub { white-space: normal; }
 .mon-week__row.is-wait .mon-week__title, .mon-week__row.is-wait .imp-check { opacity: .55; }
+.mon-joins { font-weight: 600; color: var(--imp-faint); margin-left: 4px; }

@@ -151,7 +151,7 @@ const LINE = { checking: '#3b82f6', savings: '#22c55e' };
 const OTHER = ['#a855f7', '#f97316', '#eab308', '#ef4444'];
 function graphPanel(s) {
   // Real numbers only: each account's starting balance and what the bank showed at each check-in
-  const series = L.balanceSeries(s, undefined, { withNow: false }).filter((x) => x.points.length);
+  const series = L.balanceSeries(s, undefined, { withNow: false, combine: true }).filter((x) => x.points.length);
   const pts = series.flatMap((x) => x.points);
   if (!series.length || L.checkins(s).length < 1) return box('Over time', '<p class="mon-empty">Your first check-in starts the graph.</p>');
   const t = (p) => new Date(p.at).getTime();
@@ -218,8 +218,8 @@ function accountsPanel(s) {
   }
   const bal = L.balances(s);
   const rows = s.accounts.map((a) => `<button class="mon-row" data-m="acct" data-id="${esc(a.id)}">${icon(a.icon || 'cash', 'mon-row__icon')}
-      <span class="mon-row__mid"><span class="mon-row__name">${esc(a.name)}</span></span>
-      <span class="mon-row__amt${bal[a.id] < 0 ? ' mon-over' : ''}">${money(s, bal[a.id])}</span></button>`).join('');
+      <span class="mon-row__mid"><span class="mon-row__name">${esc(a.name)}</span>${a.joins ? `<span class="mon-row__sub">${L.known(s, a.id) ? `Counts with ${esc(acctName(s, a.joins))}` : 'Type it at your next check-in'}</span>` : ''}</span>
+      <span class="mon-row__amt${bal[a.id] < 0 ? ' mon-over' : ''}">${L.known(s, a.id) ? money(s, bal[a.id]) : '—'}</span></button>`).join('');
   const total = s.accounts.reduce((t, a) => t + (bal[a.id] || 0), 0);
   const totalRow = `<div class="mon-row mon-total"><span class="mon-row__mid"><span class="mon-row__name">Total</span></span><span class="mon-row__amt">${money(s, total)}</span></div>`;
   return box('Accounts', `${rows}${totalRow}
@@ -387,8 +387,8 @@ function openCheckin(e = null, source = e?.source || null) {
   const upd = source === 'update';
   sheet.open({
     title: e ? (source ? 'Edit balances' : 'Edit check-in') : upd ? 'Update balances' : 'Weekly check-in',
-    body: `<p class="mon-note">${upd ? 'Open Greenlight and type each balance. This re-syncs Improve with your bank (it isn\'t your Sunday check-in).' : 'Open your bank app and type each balance. Improve works out what you spent and saved this week.'}</p>
-      ${s.accounts.map((a) => `<label class="imp-field"><span class="imp-label">${icon(a.icon || 'cash')} ${esc(a.name)}</span><span class="food-unit"><input class="imp-input" data-bal="${esc(a.id)}" inputmode="decimal" placeholder="${((exp[a.id] ?? 0) / 100).toFixed(2)}" value="${e && a.id in e.balances ? e.balances[a.id] / 100 : ''}"><span>${esc(s.settings.currency)}</span></span></label>`).join('')}
+    body: `<p class="mon-note">${upd ? 'Open Greenlight and type each balance. This re-syncs Improve with your bank (it isn\'t your Sunday check-in).' : `Open your bank app${L.joinedTo(s, 'checking').length ? ' and Wallet' : ''} and type each balance. Improve works out what you spent and saved this week.`}</p>
+      ${s.accounts.map((a) => `<label class="imp-field"><span class="imp-label">${icon(a.icon || 'cash')} ${esc(a.name)}${a.joins ? ` <small class="mon-joins">counts with ${esc(acctName(s, a.joins))}</small>` : ''}</span><span class="food-unit"><input class="imp-input" data-bal="${esc(a.id)}" inputmode="decimal" placeholder="${e || L.known(s, a.id) ? ((exp[a.id] ?? 0) / 100).toFixed(2) : 'Type it (Wallet app)'}" value="${e && a.id in e.balances ? e.balances[a.id] / 100 : ''}"><span>${esc(s.settings.currency)}</span></span></label>`).join('')}
       <p class="mon-note">Leave one blank if it hasn't changed.</p>
       <p class="food-err" id="ci-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" id="ci-save">${e ? 'Save' : 'Check in'}</button>
@@ -523,9 +523,10 @@ function paydayInputs(s) {
 function paydayResult(s) {
   const { amount, bal } = paydayInputs(s);
   if (!(amount > 0) || Number.isNaN(bal)) return null;
-  const r = L.paydaySplit(amount, bal, s.settings.payday);
+  const extra = L.withJoined(s, 'checking') - (L.balances(s).checking ?? 0); // Apple Cash counts toward the cap
+  const r = L.paydaySplit(amount, bal + extra, s.settings.payday);
   const inv = L.investingId(s);
-  return { amount, bal, r, inv, capped: r.checking < Math.round((amount * s.settings.payday.pct.checking) / 100) };
+  return { amount, bal, extra, r, inv, capped: r.checking < Math.round((amount * s.settings.payday.pct.checking) / 100) };
 }
 
 function paydayCards(s) {
@@ -540,7 +541,8 @@ function paydayCards(s) {
     + (x.inv ? card(x.inv, 'inv', x.r.investing, invBal + x.r.investing) : '');
   const to = [`${money(s, savAmt)} to ${acctName(s, 'savings')}`, x.inv ? `${money(s, x.r.investing)} to ${acctName(s, x.inv)}` : ''].filter(Boolean).join(' and ');
   const line = `${x.r.checking ? `Keep ${money(s, x.r.checking)} in ${acctName(s, 'checking')}, move` : 'Move'} ${to}.`;
-  const cap = x.capped ? ` ${acctName(s, 'checking')} is capped at ${money(s, s.settings.payday.cap)}, so the rest goes to ${acctName(s, 'savings')}${x.inv ? ` and ${acctName(s, x.inv)}` : ''}.` : '';
+  const joined = L.joinedTo(s, 'checking').map((a) => a.name).join(' + ');
+  const cap = x.capped ? ` ${acctName(s, 'checking')}${joined ? ` + ${joined}` : ''} is capped at ${money(s, s.settings.payday.cap)}${x.extra ? ` (${joined} has ${money(s, x.extra)})` : ''}, so the rest goes to ${acctName(s, 'savings')}${x.inv ? ` and ${acctName(s, x.inv)}` : ''}.` : '';
   return `<div class="mon-pdcards">${cards}</div><p class="mon-pdline">${esc(line + cap)}</p>`;
 }
 
