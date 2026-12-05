@@ -1,5 +1,6 @@
-// Water page. The scene is the glass you're filling: the water rises (waves, bubbles) as you log,
-// with a line for the 2-min amount and one for the goal. Below: this week's glasses and the goals.
+// Water page. The scene is the glass you're filling: hold the tap to pour (slow at first, then faster) and hold
+// the drain to let some out; the water moves while you hold and is saved when you let go. Lines mark the 2-min
+// amount and the goal. Below: this week's glasses and the goals.
 // Water lives in the food data (oz per food day), so "Hit water" still ticks the same way.
 import * as L from '../food/logic.js';
 import * as F from '../food/store.js';
@@ -14,7 +15,14 @@ let ctx; // { root, refresh }
 let shown = null; // the oz drawn last time, so the water rises from there
 let shownDay = null;
 const undo = []; // amounts added this visit (for Undo)
-const AMOUNTS = [12, 16, 30]; // the quick-add buttons, in oz
+let geo = null; // { lvl } for the scene on screen, so a pour can move the water while you hold
+// oz poured after holding for s seconds: about 4 oz in the first second, 30 oz by about 2.6 s
+const flow = (s) => 4 * s + 3 * s * s;
+const TAP = `<svg viewBox="0 0 120 110" aria-hidden="true"><rect x="96" y="10" width="22" height="80" rx="5" fill="#2c4337"/>
+  <path d="M98 40 H40 Q14 40 14 66 V78 H34 V66 Q34 60 40 60 H98Z" fill="#c9ced4"/><path d="M98 44 H40 Q20 44 18 62" stroke="#fff" stroke-width="3" fill="none" opacity=".6"/>
+  <rect x="12" y="76" width="24" height="8" rx="2" fill="#8a9099"/><g class="wt-tap__handle"><rect x="76" y="20" width="16" height="14" rx="3" fill="#8a9099"/><rect x="50" y="10" width="44" height="12" rx="6" fill="#e8b04a"/></g></svg>`;
+const DRAIN = `<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#8a9099"/><circle cx="32" cy="32" r="26" fill="#c9ced4"/>
+  <g class="wt-drain__grate">${[0, 45, 90, 135].map((a) => `<rect x="29" y="10" width="6" height="44" rx="3" fill="#2c3238" transform="rotate(${a} 32 32)"/>`).join('')}</g><circle cx="32" cy="32" r="6" fill="#c9ced4"/></svg>`;
 
 export const inPage = () => false;
 export const bottleOf = (g) => g.waterBottle || 40;
@@ -54,11 +62,12 @@ export function render(root, refresh) {
       ${min ? mark(min, `2-min · ${fmt(min)}`, 'wt-mark--min') : ''}${mark(g.waterGoal, `Goal · ${fmt(g.waterGoal)}`, 'wt-mark--goal')}
       <div class="sc-head">
         <div class="sc-kicker">Water · ${d}</div>
-        <div class="sc-big" data-testid="water-oz">${fmt(oz)}</div>
+        <div class="sc-big wt-big"><span data-testid="water-oz">${fmt(oz)}</span><span class="wt-delta"></span></div>
         <div class="sc-sub">of ${fmt(g.waterGoal)} oz · ${st.text}</div>
       </div>
+      <button class="wt-tap" data-hold="1" aria-label="Hold to pour water">${TAP}<span class="wt-hint">Hold to pour</span></button><i class="wt-stream"></i>
+      <button class="wt-drain" data-hold="-1" aria-label="Hold to drain water"${oz > 0 ? '' : ' disabled'}>${DRAIN}<span class="wt-hint">Hold to drain</span></button>
       <div class="wt-acts">
-        <div class="wt-row">${AMOUNTS.map((n, i) => `<button class="sc-btn${i === AMOUNTS.length - 1 ? ' sc-btn--main' : ''}" data-w="add" data-oz="${n}">+${n} oz</button>`).join('')}</div>
         <div class="wt-row wt-row--sm"><button class="sc-btn sc-btn--ghost" data-w="custom">Other amount</button><button class="sc-btn sc-btn--ghost" data-w="undo"${undo.length ? '' : ' disabled'}>Undo</button>
           <button class="sc-btn sc-btn--ghost" data-menu="water" aria-label="Water goals">${icon('more')}</button></div>
       </div>
@@ -68,6 +77,7 @@ export function render(root, refresh) {
   </div>`;
   // Rise (or fall) from what was showing before
   const fill = root.querySelector('.wt-fill');
+  geo = { lvl };
   if (shown != null && shown !== oz) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.height = `${lvl(oz)}%`; }));
   shown = oz;
 }
@@ -98,14 +108,14 @@ function goalsPanel(g) {
       <p class="wt-note">"Hit water" ticks Full at the goal and 2-min at the smaller amount. You get a "bottle down" note each time you pass another bottle's worth.</p></div></section>`;
 }
 
-function add(oz) {
+function add(oz, fromUndo = false) {
   const date = today();
   const before = Stats.compute();
   const g = F.getGoals();
   const oz0 = F.waterFor(date);
   F.addWater(date, oz);
   const added = Auto.recheck(date);
-  if (oz > 0) undo.push(oz);
+  if (!fromUndo) undo.push(oz);
   ctx.refresh();
   if (oz > 0 && !waterWin(oz0, F.waterFor(date), g.waterGoal, bottleOf(g))) toast(`+${fmt(oz)} oz water`);
   if (oz < 0) toast(`${fmt(oz)} oz`);
@@ -161,14 +171,63 @@ export function openMenu() {
   });
 }
 
+// Hold the tap (dir 1) or the drain (dir -1): the water moves while you hold; letting go saves it.
+function hold(root, btn, e) {
+  const dir = Number(btn.dataset.hold);
+  const oz0 = F.waterFor(today());
+  const scene = root.querySelector('.sc-water');
+  const fill = scene.querySelector('.wt-fill'), big = scene.querySelector('[data-testid="water-oz"]'), chip = scene.querySelector('.wt-delta');
+  const stream = scene.querySelector('.wt-stream');
+  const max = dir > 0 ? 400 - oz0 : oz0;
+  let d = 0, raf = 0, done = false;
+  const t0 = performance.now();
+  btn.setPointerCapture?.(e.pointerId);
+  btn.classList.add('is-on');
+  scene.classList.add(dir > 0 ? 'is-pouring' : 'is-draining');
+  fill.style.transition = 'none';
+  const frame = (now) => {
+    d = Math.min(max, flow((now - t0) / 1000));
+    const v = oz0 + dir * d;
+    fill.style.height = `${geo.lvl(v)}%`;
+    big.textContent = fmt(Math.round(v));
+    chip.textContent = d >= 0.5 ? `${dir > 0 ? '+' : '−'}${Math.round(d)}` : '';
+    if (dir > 0) {
+      const top = stream.getBoundingClientRect().top - scene.getBoundingClientRect().top;
+      stream.style.height = `${Math.max(0, scene.clientHeight * (1 - geo.lvl(v) / 100) - top)}px`;
+    }
+    raf = requestAnimationFrame(frame);
+  };
+  raf = requestAnimationFrame(frame);
+  const end = () => {
+    if (done) return;
+    done = true;
+    cancelAnimationFrame(raf);
+    for (const [t, f] of offs) btn.removeEventListener(t, f);
+    btn.classList.remove('is-on');
+    scene.classList.remove('is-pouring', 'is-draining');
+    const amt = dir * Math.round(d);
+    if (!amt) { fill.style.transition = ''; fill.style.height = `${geo.lvl(oz0)}%`; big.textContent = fmt(oz0); chip.textContent = ''; return; }
+    shown = oz0 + amt; // the water is already there: no second rise
+    add(amt);
+  };
+  const offs = [['pointerup', end], ['pointercancel', end], ['lostpointercapture', end]];
+  for (const [t, f] of offs) btn.addEventListener(t, f);
+}
+
 export function bind(root) {
+  root.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('[data-hold]');
+    if (!btn || btn.disabled || e.button > 0) return;
+    e.preventDefault();
+    hold(root, btn, e);
+  });
+  root.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
   root.addEventListener('click', (e) => {
     const el = e.target.closest('[data-w]');
     if (!el) return;
     switch (el.dataset.w) {
-      case 'add': add(Number(el.dataset.oz)); break;
       case 'custom': openCustom(); break;
-      case 'undo': if (undo.length) add(-undo.pop()); break;
+      case 'undo': if (undo.length) add(-undo.pop(), true); break;
       case 'goals': openMenu(); break;
     }
   });
