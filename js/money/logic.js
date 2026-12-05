@@ -113,8 +113,22 @@ export function investingId(state) {
   const accts = state.accounts || [];
   const set = state.settings.payday?.investing;
   if (set && accts.some((a) => a.id === set)) return set;
-  return accts.find((a) => a.id !== 'checking' && a.id !== 'savings')?.id || null;
+  return accts.find((a) => a.id !== 'checking' && a.id !== 'savings' && !a.joins)?.id || null;
 }
+// Accounts counted together with another (Apple Cash `joins` checking): its balance adds to the parent's
+// for spending money, graphs and the payday cap.
+export const joinedTo = (state, id) => (state.accounts || []).filter((a) => a.joins === id);
+export const withJoined = (state, id, bal = balances(state)) => (bal[id] ?? 0) + joinedTo(state, id).reduce((t, a) => t + (bal[a.id] ?? 0), 0);
+// An account added without a starting balance (start: null) gets one from the first check-in that types it
+export const known = (state, id, before = null) => {
+  const a = (state.accounts || []).find((x) => x.id === id);
+  if (!a || a.start != null) return true;
+  for (const e of byTime(state.entries)) {
+    if (before && (e === before || (e.id && e.id === before.id))) return false;
+    if (e.kind === 'checkin' && id in (e.balances || {}) && (e.at || '') >= (a.since || '')) return true;
+  }
+  return false;
+};
 // A payday's three amounts as split entries (no investing account yet: that share goes to savings)
 export function paydaySplits(state, r) {
   const inv = investingId(state);
@@ -263,7 +277,8 @@ export function balances(state, before = null) {
 export function checkinResult(state, e) {
   const expected = balances(state, e);
   const ids = Object.keys(e.balances || {}).filter((id) => id in expected);
-  const delta = ids.reduce((t, id) => t + (e.balances[id] - expected[id]), 0);
+  // The first balance typed for a new account (e.g. Apple Cash) is where it starts, not spending or extra
+  const delta = ids.filter((id) => known(state, id, e)).reduce((t, id) => t + (e.balances[id] - expected[id]), 0);
   const list = byTime(state.entries);
   const earlier = list.slice(0, list.findIndex((x) => x === e || (x.id && x.id === e.id))).filter((x) => x.kind === 'checkin');
   const startOf = (id) => [...earlier].reverse().find((x) => id in (x.balances || {}))?.balances[id] ?? (state.accounts || []).find((a) => a.id === id)?.start ?? 0;
@@ -287,11 +302,12 @@ export const weekSpent = (state, date = appNow()) => {
 
 /** Graph: each account's balance over time, one point per check-in (plus its start and today). */
 // withNow: false = only real numbers (the starting balance and each check-in), no estimate for today.
-export function balanceSeries(state, now = new Date().toISOString(), { withNow = true } = {}) {
+// combine: an account that joins another (Apple Cash → Spend) is added into that one's line instead of its own.
+export function balanceSeries(state, now = new Date().toISOString(), { withNow = true, combine = false } = {}) {
   const accts = state.accounts || [];
   const cur = balances(state);
-  return accts.map((a) => {
-    const pts = [{ at: a.since || now, v: a.start || 0 }];
+  let out = accts.map((a) => {
+    const pts = a.start == null ? [] : [{ at: a.since || now, v: a.start || 0 }];
     // An account left blank in a check-in kept its balance: plot what it had then (so fixing an earlier entry carries through)
     for (const e of checkins(state)) {
       if ((e.at || '') < (a.since || '')) continue;
@@ -300,6 +316,15 @@ export function balanceSeries(state, now = new Date().toISOString(), { withNow =
     if (withNow) pts.push({ at: now, v: cur[a.id] });
     return { id: a.id, name: a.name, points: pts };
   });
+  if (!combine) return out;
+  const valAt = (sr, t) => { let v = 0; for (const q of sr.points) if (q.at <= t) v = q.v; return v; };
+  for (const a of accts) {
+    const p = out.find((x) => x.id === a.joins), m = out.find((x) => x.id === a.id);
+    if (!a.joins || !p || !m || !p.points.length) continue;
+    const times = [...new Set([...p.points, ...m.points].map((q) => q.at))].filter((t) => t >= p.points[0].at).sort();
+    out = out.filter((x) => x !== m).map((x) => (x === p ? { ...p, name: `${p.name} + ${m.name}`, points: times.map((t) => ({ at: t, v: valAt(p, t) + valAt(m, t) })) } : x));
+  }
+  return out;
 }
 
 // Savings are one thing: your Savings account. A "saving" logged before accounts were set up is already

@@ -30,10 +30,11 @@ export const DEFAULT_SETTINGS = {
   // the investing account, and `base` = the balances the running totals start from
   payday: null,
 };
+export const APPLE_CASH = { id: 'applecash', name: 'Apple Cash', icon: 'cash', joins: 'checking' };
 const PAYDAY = { pct: { checking: 40, savings: 40, investing: 20 }, cap: 20000, last: 22200 };
 
 const empty = () => ({
-  version: 4,
+  version: 5,
   settings: structuredClone(DEFAULT_SETTINGS),
   categories: structuredClone(DEFAULT_CATEGORIES),
   entries: [], // { id, kind: 'expense'|'income'|'saving', amount, cat?, note, date, at }
@@ -81,6 +82,15 @@ export function getState() {
         for (const [id, v] of Object.entries(ORIG)) if (bal[id] === v && setup.balances?.[id] !== v) delete bal[id];
         return { ...e, balances: bal };
       });
+    }
+    store.set(KEY, s);
+  }
+  // Version 5 (Dec 5, 2026): Apple Cash. Its own account (so the Sunday check-in asks for it), counted together
+  // with Spend for spending, graphs and the payday cap. Its balance is unknown until the first check-in types it.
+  if (s.version < 5) {
+    s = { ...s, version: 5 };
+    if ((s.accounts || []).some((a) => a.id === 'checking') && !s.accounts.some((a) => a.id === APPLE_CASH.id)) {
+      s.accounts = [...s.accounts, { ...APPLE_CASH, start: null, since: new Date().toISOString() }];
     }
     store.set(KEY, s);
   }

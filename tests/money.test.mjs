@@ -346,4 +346,23 @@ process.exitCode = fails ? 1 : 0;
   eq(L.balanceSeries(st, undefined, { withNow: false })[0].points.map((p) => p.v), [0, 108833, 108833], 'graph: the blank Save follows the fixed amount');
   eq(L.balances(st).savings, 108833, 'balance follows too');
 }
+// ---- Apple Cash: counted with Spend; its first typed balance is where it starts ----
+{
+  const ci = (id, at, balances) => ({ id, kind: 'checkin', balances, amount: 0, note: '', date: at.slice(0, 10), at });
+  const st = { settings: { payday: L.DEFAULT_PAYDAY }, accounts: [
+    { id: 'checking', name: 'Spend', start: 10000, since: '2026-11-01T00:00:00Z' },
+    { id: 'savings', name: 'Save', start: 50000, since: '2026-11-01T00:00:00Z' },
+    { id: 'applecash', name: 'Apple Cash', joins: 'checking', start: null, since: '2026-12-05T00:00:00Z' }],
+    entries: [ci('a', '2026-12-06T18:00:00Z', { checking: 8000, applecash: 3000 }), ci('b', '2026-12-13T18:00:00Z', { checking: 9000, applecash: 2000 })] };
+  eq(L.known(st, 'applecash', st.entries[0]), false, 'Apple Cash unknown before its first check-in');
+  eq(L.checkinResult(st, st.entries[0]).spent, 2000, 'first Apple Cash balance is not counted as extra money');
+  eq(L.checkinResult(st, st.entries[1]).spent, 0, 'moving $10 from Apple Cash to Spend is not spending');
+  eq(L.withJoined(st, 'checking'), 11000, 'Spend + Apple Cash');
+  eq(L.investingId(st), null, 'Apple Cash is never the investing account');
+  const sr = L.balanceSeries(st, undefined, { withNow: false, combine: true });
+  eq(sr.map((x) => x.name), ['Spend + Apple Cash', 'Save'], 'graph: one combined line');
+  eq(sr[0].points.map((p) => p.v), [10000, 11000, 11000], 'graph: combined values at each check-in');
+  eq(L.paydaySplit(22200, 9000 + 2000, L.DEFAULT_PAYDAY).checking, 8880, 'payday: cap room counts Apple Cash');
+  eq(L.paydaySplit(22200, 9000 + 9000, L.DEFAULT_PAYDAY).checking, 2000, 'payday: Apple Cash fills the cap');
+}
 process.exitCode = fails ? 1 : 0;
