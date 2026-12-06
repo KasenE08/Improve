@@ -14,7 +14,6 @@ const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
 let ctx; // { root, refresh }
 let shown = null; // the oz drawn last time, so the water rises from there
 let shownDay = null;
-const undo = []; // amounts added this visit (for Undo)
 let geo = null; // { lvl } for the scene on screen, so a pour can move the water while you hold
 // oz poured after holding for s seconds: about 4 oz in the first second, 30 oz by about 2.6 s
 const flow = (s) => 4 * s + 3 * s * s;
@@ -37,7 +36,7 @@ function status(oz, g) {
 export function render(root, refresh) {
   ctx = { root, refresh };
   const date = today();
-  if (shownDay !== date) { shown = null; undo.length = 0; shownDay = date; }
+  if (shownDay !== date) { shown = null; shownDay = date; }
   const g = F.getGoals();
   const oz = F.waterFor(date);
   const min = g.waterMin || 0;
@@ -67,10 +66,6 @@ export function render(root, refresh) {
       </div>
       <button class="wt-tap" data-hold="1" aria-label="Hold to pour water">${TAP}<span class="wt-hint">Hold to pour</span></button><i class="wt-stream"></i>
       <button class="wt-drain" data-hold="-1" aria-label="Hold to drain water"${oz > 0 ? '' : ' disabled'}>${DRAIN}<span class="wt-hint">Hold to drain</span></button>
-      <div class="wt-acts">
-        <div class="wt-row wt-row--sm"><button class="sc-btn sc-btn--ghost" data-w="custom">Other amount</button><button class="sc-btn sc-btn--ghost" data-w="undo"${undo.length ? '' : ' disabled'}>Undo</button>
-          <button class="sc-btn sc-btn--ghost" data-menu="water" aria-label="Water goals">${icon('more')}</button></div>
-      </div>
       <div class="sc-more">${icon('next', 'sc-more__chev')}<span>This week</span></div>
     </div>
     <div class="pg-details">${weekPanel(date, g)}${goalsPanel(g)}</div>
@@ -108,37 +103,17 @@ function goalsPanel(g) {
       <p class="wt-note">"Hit water" ticks Full at the goal and 2-min at the smaller amount. You get a "bottle down" note each time you pass another bottle's worth.</p></div></section>`;
 }
 
-function add(oz, fromUndo = false) {
+function add(oz) {
   const date = today();
   const before = Stats.compute();
   const g = F.getGoals();
   const oz0 = F.waterFor(date);
   F.addWater(date, oz);
   const added = Auto.recheck(date);
-  if (!fromUndo) undo.push(oz);
   ctx.refresh();
   if (oz > 0 && !waterWin(oz0, F.waterFor(date), g.waterGoal, bottleOf(g))) toast(`+${fmt(oz)} oz water`);
   if (oz < 0) toast(`${fmt(oz)} oz`);
   celebrate(before, Stats.compute(), added);
-}
-
-function openCustom() {
-  sheet.open({
-    title: 'Water',
-    body: `<label class="imp-field"><span class="imp-label">Ounces</span><input class="imp-input" id="wt-oz" type="number" inputmode="decimal" min="0.1" max="400" placeholder="oz"></label>
-      <div class="imp-btn-row"><button class="imp-btn imp-btn--secondary" data-v="-1">Take off</button><button class="imp-btn imp-btn--primary" data-v="1">Add</button></div>`,
-    onMount(b) {
-      setTimeout(() => b.querySelector('#wt-oz')?.focus(), 50);
-      b.onclick = (e) => {
-        const v = e.target.closest('[data-v]')?.dataset.v;
-        if (!v) return;
-        const oz = Number(b.querySelector('#wt-oz').value);
-        if (!(oz > 0 && oz <= 400)) return toast('Type how many oz');
-        sheet.close();
-        add(Number(v) * oz);
-      };
-    },
-  });
 }
 
 export function openMenu() {
@@ -226,8 +201,6 @@ export function bind(root) {
     const el = e.target.closest('[data-w]');
     if (!el) return;
     switch (el.dataset.w) {
-      case 'custom': openCustom(); break;
-      case 'undo': if (undo.length) add(-undo.pop(), true); break;
       case 'goals': openMenu(); break;
     }
   });
