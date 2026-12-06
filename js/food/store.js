@@ -96,6 +96,12 @@ export function deleteEntry(id) {
   save();
 }
 
+/** Put back an entry that was just deleted (Undo) */
+export function restoreEntry(entry) {
+  if (!getEntry(entry.id)) state.entries.push(entry);
+  save();
+}
+
 export const entriesFor = (date) => state.entries.filter((e) => e.date === date);
 
 /** The emoji on an entry's plate: its own, else its saved food's, else a plain plate */

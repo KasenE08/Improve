@@ -8,7 +8,7 @@ import * as Auto from '../food/autocheck.js';
 import * as Imp from '../food/import.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
-import { esc, icon, xpbar, toast, sheet, pageTop } from '../ui.js';
+import { esc, icon, toast, sheet, pageTop } from '../ui.js';
 import { pickEmoji, DEFAULT_EMOJI } from '../emoji.js';
 
 const now = () => new Date();
@@ -18,7 +18,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const shortDate = (iso) => L.fromISODate(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
 // UI state. `stack` holds pages opened on top of the current sub-tab.
-const ui = { sub: 'today', date: today(), mealTab: L.mealForTime(now()), stack: [], slide: '', foodsQuery: '' };
+const ui = { sub: 'today', date: today(), mealTab: L.mealForTime(now()), stack: [], foodsQuery: '', fresh: null };
 const page = () => ui.stack[ui.stack.length - 1];
 const draftPage = () => ui.stack.find((p) => p.view === 'meal-form');
 
@@ -56,20 +56,49 @@ export function render(root, refresh) {
     if (p.view === 'foods') fillFoodsList();
     return;
   }
-  root.innerHTML = `<div class="screen food">${scene()}<div class="pg-details paper">${renderDay()}</div></div>`;
-  ui.slide = '';
+  root.innerHTML = `<div class="screen food">${scene()}</div>`;
+  const row = root.querySelector('.fd-row');
+  row.scrollLeft = ui.shelfX || 0;
+  row.addEventListener('scroll', () => { ui.shelfX = row.scrollLeft; }, { passive: true });
 }
 
-/** A page from ⋯ or Add food is open: the shell hides the dots and stops page swipes. */
+/** A page (Add food, a form, or one opened from Settings) is open: the shell hides the dots and stops page swipes. */
 export const inPage = () => !!page();
 
-// ---------- Scene: the table ----------
-// Every entry on the shown day is a plate with its emoji. The shaker fills with protein; the fry cartons are
-// this week's fast food passes.
-const PLATE = `<svg class="sc-plate__dish" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" fill="#f4f1ec"/><circle cx="100" cy="100" r="96" fill="none" stroke="#d8d2c8" stroke-width="2"/>
-  <circle cx="100" cy="100" r="74" fill="#fbfaf7"/><circle cx="100" cy="100" r="74" fill="none" stroke="#e7e2d9" stroke-width="3"/>
-  <path d="M40 46 A80 80 0 0 1 104 22" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round" opacity=".9"/></svg>`;
+// ---------- Scene: one big plate ----------
+// Everything you ate on the shown day sits on one plate. Under it, a shelf of your saved foods and meals scrolls
+// sideways: drag one up onto the plate to log it (1 serving; tap it on the plate to change it). Drag something off
+// the plate to remove it. The fry carton on the shelf logs a fast food meal the same way.
+const PLATE = `<svg class="fd-dish" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="96" fill="#f4f1ec"/><circle cx="100" cy="100" r="96" fill="none" stroke="#d8d2c8" stroke-width="1.5"/>
+  <circle cx="100" cy="100" r="78" fill="#fbfaf7"/><circle cx="100" cy="100" r="78" fill="none" stroke="#e7e2d9" stroke-width="2.5"/>
+  <path d="M30 62 A80 80 0 0 1 92 18" stroke="#fff" stroke-width="5" fill="none" stroke-linecap="round" opacity=".9"/></svg>`;
 const carton = (on, over) => `<svg class="sc-carton${on ? '' : ' is-off'}${over ? ' is-over' : ''}" viewBox="0 0 30 40" aria-hidden="true">${[0, 1, 2, 3, 4].map((i) => `<rect x="${5 + i * 4}" y="${2 + (i % 2) * 4}" width="3.5" height="20" rx="1" fill="#f5c542"/>`).join('')}<path d="M3 14 H27 L24 39 H6Z" fill="${over ? '#7f1d1d' : '#d72631'}"/><path d="M9 22 q6 6 12 0" stroke="#f5c542" stroke-width="2.5" fill="none"/></svg>`;
+const FF_EMOJI = '🍟';
+
+// Spots on the plate: a sunflower spiral, so any number of foods spreads evenly; the more there are, the smaller
+function spots(n) {
+  const size = Math.min(0.34, Math.sqrt(0.27 / Math.max(1, n)));
+  const R = 0.385 - size / 2; // stay inside the plate's well
+  const c = n > 1 ? R / Math.sqrt(n - 0.5) : 0;
+  return Array.from({ length: n }, (_, i) => {
+    const r = c * Math.sqrt(i + 0.5), a = i * 2.39996 - Math.PI / 2;
+    return { x: 50 + r * Math.cos(a) * 100, y: 50 + r * Math.sin(a) * 100, size: size * 100 };
+  });
+}
+
+// The shelf: saved foods and meals, the ones you logged most recently first (a meal counts as its foods)
+function shelfItems() {
+  const st = F.getState();
+  const last = {};
+  for (const e of st.entries) if (e.foodId) last[e.foodId] = Math.max(last[e.foodId] || 0, e.loggedAt ? Date.parse(e.loggedAt) : 0);
+  const meals = st.savedMeals.map((m) => {
+    const t = L.totals(F.mealItemsForAdding(m).map(L.entryFieldsFromItem));
+    const emo = m.items.map((it) => (it.foodId && F.getFood(it.foodId)?.emoji) || it.emoji).find(Boolean);
+    return { kind: 'meal', id: m.id, name: m.name, emoji: emo || '🍱', cal: t.cal, at: Math.max(0, ...m.items.map((it) => last[it.foodId] || 0)) };
+  });
+  const foods = st.foods.map((f) => ({ kind: 'food', id: f.id, name: f.name, emoji: f.emoji || DEFAULT_EMOJI, cal: f.cal, at: last[f.id] || 0 }));
+  return [...meals, ...foods].sort((a, b) => b.at - a.at || a.name.localeCompare(b.name));
+}
 
 function scene() {
   const g = F.getGoals();
@@ -78,17 +107,30 @@ function scene() {
   const left = Math.round(g.calGoal - day.cal);
   const order = (e) => (e.loggedAt ? new Date(e.loggedAt).getTime() : L.MEALS.indexOf(e.meal));
   const list = [...entries].sort((a, b) => order(a) - order(b));
-  const plates = list.map((e, i) => `<button class="sc-plate" data-f="edit-entry" data-id="${e.id}" style="--i:${i}">
-      <span class="sc-plate__wrap">${PLATE}<span class="sc-plate__emo">${F.emojiOf(e) || DEFAULT_EMOJI}</span></span>
-      <span class="sc-tag">${esc(e.name)}<small>${[loggedTime(e), `${fmt(e.cal)} cal`, `${fmt(e.protein)} g`].filter(Boolean).join(' · ')}</small></span></button>`).join('');
+  const ffDay = F.fastFoodOn(ui.date);
+  const onPlate = [...list.map((e) => ({ e })), ...Array.from({ length: ffDay }, () => ({ ff: true }))];
+  const pos = spots(onPlate.length);
+  const items = onPlate.map((it, i) => {
+    const p = pos[i];
+    const style = `left:${p.x.toFixed(2)}%;top:${p.y.toFixed(2)}%;--s:${p.size.toFixed(2)}`;
+    if (it.ff) return `<button class="fd-item" data-ff="1" style="${style}" aria-label="Fast food meal"><span>${FF_EMOJI}</span></button>`;
+    const e = it.e;
+    return `<button class="fd-item${ui.fresh === e.id ? ' is-new' : ''}" data-id="${e.id}" style="${style}" aria-label="${esc(e.name)}, ${fmt(e.cal)} calories"><span>${F.emojiOf(e) || DEFAULT_EMOJI}</span></button>`;
+  }).join('');
+  ui.fresh = null;
   const p = Math.max(0, Math.min(1, day.protein / g.proteinGoal));
   const max = g.fastFoodMax || 2, week = F.fastFoodWeek(ui.date);
   const cartons = Array.from({ length: Math.max(max, week) }, (_, i) => carton(i < week, i >= max)).join('');
   const d = L.fromISODate(ui.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   const isToday = ui.date === today();
+  const n = onPlate.length;
+  const cap = n ? 'Tap food to change it · drag it off to remove' : 'Drag food up from the shelf onto the plate';
+  const shelf = shelfItems().map((f) => `<button class="fd-tile" data-${f.kind}="${f.id}"><span class="fd-tile__emo">${f.emoji}</span><span class="fd-tile__name">${esc(f.name)}</span><small>${f.kind === 'meal' ? 'Meal · ' : ''}${fmt(f.cal)} cal</small></button>`).join('');
   return `<div class="scene sc-food">
     <div class="sc-head">
-      <div class="sc-kicker">Food · ${isToday ? d : `${dayTitle(ui.date)}, ${d.replace(/^\w+, /, '')}`}</div>
+      <div class="fd-date"><button class="fd-day" data-f="day" data-dir="-1" aria-label="Day before">${icon('prev')}</button>
+        <span class="sc-kicker">Food · ${isToday ? d : `${dayTitle(ui.date)}, ${d.replace(/^\w+, /, '')}`}</span>
+        ${isToday ? '' : `<button class="fd-day" data-f="day" data-dir="1" aria-label="Day after">${icon('next')}</button><button class="fd-today" data-f="go-today">Today</button>`}</div>
       <div class="sc-row">
         <div><div class="sc-big${left < 0 ? ' is-over' : ''}" data-testid="scene-left">${fmt(Math.abs(left))}</div>
           <div class="sc-sub">${left < 0 ? 'calories over' : 'calories left'} · ${fmt(day.cal)} eaten</div></div>
@@ -101,14 +143,131 @@ function scene() {
           <span>${fmt(day.protein)}<small>/${fmt(g.proteinGoal)} g</small></span></div>
       </div>
       <div class="sc-bar${day.cal > g.calGoal * (1 + g.calRange / 100) ? ' is-over' : ''}"><i style="width:${Math.min(100, (day.cal / g.calGoal) * 100)}%"></i></div>
+      <div class="fd-ff${week > max ? ' is-over' : ''}">${cartons}<span>Fast food ${week}/${max} this week</span></div>
     </div>
-    <div class="sc-table">${plates}<button class="sc-plate sc-plate--next" data-f="open-pick"><span class="sc-next">+ ${list.length ? 'Next' : 'First'} meal</span></button></div>
-    <div class="sc-foot">
-      <button class="sc-fries" data-f="ff-add" aria-label="Log a fast food meal">${cartons}<span>Fast food ${week}/${max}<small>tap to log one</small></span></button>
-    </div>
-    <div class="sc-acts"><button class="sc-btn sc-btn--main" data-f="open-pick">${icon('plus')}Add food</button><button class="sc-btn" data-menu="food" aria-label="Saved foods, meals and goals">${icon('more')}</button></div>
-    <div class="sc-more">${icon('next', 'sc-more__chev')}<span>Your day</span></div>
+    <div class="fd-stage"><div class="fd-plate${n ? '' : ' is-empty'}" data-plate>${PLATE}<div class="fd-items">${items}</div>${n ? '' : '<span class="fd-hint">Drag food here</span>'}</div></div>
+    <p class="fd-cap">${cap}</p>
+    <div class="fd-shelf"><div class="fd-row">
+      <button class="fd-tile fd-tile--add" data-f="open-pick"><span class="fd-tile__emo">${icon('plus')}</span><span class="fd-tile__name">More</span><small>Search, new, quick</small></button>
+      <button class="fd-tile fd-tile--ff" data-fastfood="1"><span class="fd-tile__emo">${carton(true, false)}</span><span class="fd-tile__name">Fast food</span><small>${week}/${max} this week</small></button>
+      ${shelf}</div></div>
   </div>`;
+}
+
+// ---------- Dragging ----------
+// A shelf tile: a sideways swipe scrolls the shelf (the browser does it); pulling up lifts the food off the shelf.
+// Food on the plate lifts as soon as it moves. Let go over the plate to log it, off the plate to remove it.
+let drag = null;
+function startDrag(ev, el, from) {
+  const r = el.getBoundingClientRect();
+  const kind = from === 'shelf' ? (el.dataset.meal ? 'meal' : el.dataset.fastfood ? 'ff' : 'food') : el.dataset.ff ? 'ff' : 'entry';
+  drag = { from, el, kind, id: el.dataset.id || el.dataset.food || el.dataset.meal, x0: ev.clientX, y0: ev.clientY,
+    ox: ev.clientX - (r.left + r.width / 2), oy: ev.clientY - (r.top + r.height / 2), on: false, pid: ev.pointerId };
+}
+function lift() {
+  const d = drag;
+  d.on = true;
+  const ghost = document.createElement('div');
+  ghost.className = 'fd-ghost';
+  ghost.innerHTML = (d.el.querySelector('.fd-tile__emo') || d.el.querySelector('span'))?.innerHTML || '';
+  document.body.appendChild(ghost);
+  d.ghost = ghost;
+  d.el.classList.add('is-lifted');
+  navigator.vibrate?.(8);
+}
+function plateHit(x, y) {
+  const pl = ctx.root.querySelector('[data-plate]');
+  if (!pl) return false;
+  const r = pl.getBoundingClientRect();
+  return Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2)) < r.width * 0.5;
+}
+function moveDrag(ev) {
+  const d = drag;
+  if (!d || ev.pointerId !== d.pid) return;
+  const dx = ev.clientX - d.x0, dy = ev.clientY - d.y0;
+  if (!d.on) {
+    if (Math.hypot(dx, dy) < 8) return;
+    if (d.from === 'shelf' && !(dy < 0 && Math.abs(dy) > Math.abs(dx))) { drag = null; return; } // sideways: the shelf scrolls
+    lift();
+  }
+  ev.preventDefault();
+  d.ghost.style.transform = `translate(${ev.clientX - d.ox}px, ${ev.clientY - d.oy}px) translate(-50%, -50%) scale(${d.from === 'shelf' ? 1.15 : 1})`;
+  const over = plateHit(ev.clientX, ev.clientY);
+  const plate = ctx.root.querySelector('[data-plate]');
+  if (d.from === 'shelf') plate?.classList.toggle('is-target', over);
+  else plate?.classList.toggle('is-leaving', !over);
+}
+function endDrag(ev, cancel = false) {
+  const d = drag;
+  if (!d || ev.pointerId !== d.pid) return;
+  drag = null;
+  const plate = ctx.root.querySelector('[data-plate]');
+  plate?.classList.remove('is-target', 'is-leaving');
+  d.el.classList.remove('is-lifted');
+  if (!d.on) { if (!cancel) tapped(d); return; }
+  const over = !cancel && plateHit(ev.clientX, ev.clientY);
+  const g = d.ghost;
+  if (d.from === 'shelf' && over) {
+    const r = plate.getBoundingClientRect();
+    g.style.transition = 'transform .28s cubic-bezier(.3,.7,.4,1), opacity .28s';
+    g.style.transform = `translate(${r.left + r.width / 2}px, ${r.top + r.height / 2}px) translate(-50%, -50%) scale(.6)`;
+  } else g.style.transition = 'opacity .2s';
+  g.style.opacity = '0';
+  setTimeout(() => g.remove(), 300);
+  if (cancel) return;
+  if (d.from === 'shelf' && over) dropOn(d);
+  if (d.from === 'plate' && !over) takeOff(d);
+}
+function tapped(d) {
+  if (d.from === 'plate') {
+    if (d.kind === 'ff') return toast(`Fast food · ${F.fastFoodWeek(ui.date)}/${F.getGoals().fastFoodMax || 2} this week`);
+    return openEditEntry(F.getEntry(d.id));
+  }
+  if (d.kind === 'food') return openLogNew(F.getFood(d.id), false); // tap a food: pick how much
+  toast('Drag it up onto the plate');
+}
+
+// Logging and removing, each with Undo
+function dropOn(d) {
+  const meal = L.mealForTime(now());
+  if (d.kind === 'ff') return logFastFood();
+  if (d.kind === 'meal') {
+    const m = F.getMeal(d.id);
+    const had = new Set(F.getState().entries.map((e) => e.id));
+    const after = changed(ui.date, () => F.addEntries(F.mealItemsForAdding(m), { date: ui.date, meal }));
+    const ids = F.getState().entries.filter((e) => !had.has(e.id)).map((e) => e.id);
+    ui.fresh = ids[ids.length - 1];
+    rerender();
+    toast(addedMsg(`Added ${m.name}`), { label: 'Undo', fn: () => { const a = changed(ui.date, () => ids.forEach((id) => F.deleteEntry(id))); rerender(); a(); } });
+    return after();
+  }
+  const food = F.getFood(d.id);
+  let entry;
+  const after = changed(ui.date, () => { entry = F.logFood(food, { date: ui.date, meal, unit: 'servings', amount: 1 }); });
+  ui.fresh = entry.id;
+  rerender();
+  toast(addedMsg(`Added ${food.name}`), { label: 'Undo', fn: () => { const a = changed(ui.date, () => F.deleteEntry(entry.id)); rerender(); a(); } });
+  after();
+}
+function takeOff(d) {
+  if (d.kind === 'ff') {
+    F.addFastFood(ui.date, -1);
+    rerender();
+    return toast('Fast food removed', { label: 'Undo', fn: () => { F.addFastFood(ui.date, 1); rerender(); } });
+  }
+  const e = structuredClone(F.getEntry(d.id));
+  const after = changed(e.date, () => F.deleteEntry(e.id));
+  rerender();
+  toast(`Removed ${e.name}`, { label: 'Undo', fn: () => { const a = changed(e.date, () => F.restoreEntry(e)); rerender(); a(); } });
+  after();
+}
+function logFastFood() {
+  const max = F.getGoals().fastFoodMax || 2;
+  if (F.fastFoodWeek(ui.date) >= max && !confirm(`That's ${F.fastFoodWeek(ui.date) + 1} this week (max ${max}). Log it anyway?`)) return;
+  F.addFastFood(ui.date, 1);
+  rerender();
+  const w = F.fastFoodWeek(ui.date);
+  toast(w > max ? `Over the limit: ${w}/${max} this week` : `Fast food ${w}/${max} this week`, { label: 'Undo', fn: () => { F.addFastFood(ui.date, -1); rerender(); } });
 }
 
 const PAGES = {
@@ -116,27 +275,11 @@ const PAGES = {
   foods: () => nav('Saved foods') + renderFoods(), meals: () => nav('Saved meals') + renderMeals(), goals: () => nav('Goals') + renderGoals(),
 };
 
-/** ⋯ in the top bar: the things that used to be sub-tabs. */
-export function openMenu() {
-  const row = (view, ic, title, sub) => `<button class="g-row food-menu-row" data-view="${view}"><span class="g-icon">${icon(ic)}</span><span class="g-main"><span class="g-title">${title}</span><span class="g-sub">${sub}</span></span>${icon('next')}</button>`;
-  const st = F.getState();
-  sheet.open({
-    title: 'Food',
-    body: `<div class="group">
-      ${row('foods', 'food', 'Saved foods', plural(st.foods.length, 'food'))}
-      ${row('meals', 'bag', 'Saved meals', plural(st.savedMeals.length, 'meal'))}
-      ${row('goals', 'cog', 'Goals', `${fmt(F.getGoals().calGoal)} cal · ${fmt(F.getGoals().proteinGoal)} g · ${fmt(F.getGoals().waterGoal)} oz`)}
-    </div>`,
-    onMount(b) {
-      b.onclick = (e) => {
-        const v = e.target.closest('[data-view]')?.dataset.view;
-        if (!v) return;
-        sheet.close();
-        ui.stack = [];
-        push({ view: v });
-      };
-    },
-  });
+/** From Settings: Saved foods, Saved meals or Goals as a page on the Food tab (Back returns to Settings). */
+export function openView(view) {
+  ui.stack = [{ view }];
+  rerender();
+  pageTop(ctx.root);
 }
 
 const box = (title, body, meta = '') => `<section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">${title}</h2><span class="imp-panel__meta">${meta}</span></header><div class="imp-panel__body">${body}</div></section>`;
@@ -155,89 +298,7 @@ function entryDetail(e) {
   return `${plural(e.amount, 'serving')} · ${fmt(Math.round(e.amount * e.snapshot.servingGrams))} g`;
 }
 
-const loggedTime = (e) => (e.loggedAt ? new Date(e.loggedAt).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(' ', '').toLowerCase() : '');
 const calPro = (cal, pro) => `<span class="food-c">${fmt(cal)} cal</span> · <span class="food-p">${fmt(pro)} g</span>`;
-
-// Week strip: Mon–Sun, a pixel bar per day (cyan, red when over the calorie goal).
-function weekStrip() {
-  const start = L.weekStartOf(ui.date);
-  const t = today();
-  const goal = F.getGoals().calGoal;
-  const days = L.weekDates(start).map((date) => {
-    const eaten = L.totals(F.entriesFor(date)).cal;
-    const p = L.progress(eaten, goal);
-    const d = L.fromISODate(date);
-    return `<button class="wk-day${date === ui.date ? ' is-sel' : ''}${date === t ? ' is-today' : ''}${p.over ? ' is-over' : ''}" data-f="pick-day" data-date="${date}" aria-label="${shortDate(date)}">
-      <span class="wk-dow">${d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2)}</span>
-      <span class="wk-num">${d.getDate()}</span>
-      <span class="wk-bar"><span style="height:${Math.round(p.pct * 100)}%"></span></span></button>`;
-  }).join('');
-  return `<div class="wk" data-swipe="week">
-    <button class="wk-arrow" data-f="week" data-dir="-1" aria-label="Previous week">◂</button>
-    <div class="wk-days ${ui.slide}">${days}</div>
-    <button class="wk-arrow" data-f="week" data-dir="1" aria-label="Next week">▸</button></div>`;
-}
-
-function hero(day) {
-  const g = F.getGoals();
-  const cal = L.progress(day.cal, g.calGoal);
-  const pro = L.progress(day.protein, g.proteinGoal);
-  const hits = Auto.hitsFor(ui.date);
-  const lo = Math.round(g.calGoal * (1 - g.calRange / 100)), hi = Math.round(g.calGoal * (1 + g.calRange / 100));
-  // level: 0 not yet, 1 Minimum (half check), 2 Full
-  const tick = (lv, label, hint) => `<span class="food-hit${lv ? ' is-on' : ''}"><span class="imp-check${lv === 2 ? ' is-on' : lv === 1 ? ' is-min' : ''}">${icon('check')}</span><span>${label}${lv === 1 ? ' · 2-min' : ''}<small>${hint}</small></span></span>`;
-  return `<div class="food-hero${cal.over ? ' is-over' : ''}">
-    <div class="food-big" data-testid="remaining">${L.formatSigned(cal.remaining)}</div>
-    <div class="food-cap">cal remaining</div>
-    <div class="food-bar"><div class="food-bar__top"><span class="imp-label food-c">Calories</span><span class="food-val" data-testid="cal-val">${fmt(cal.eaten)} <small>/ ${fmt(cal.goal)}</small></span></div>
-      ${xpbar(Math.round(cal.pct * 100), cal.over ? 'imp-xpbar--over' : '')}</div>
-    <div class="food-bar"><div class="food-bar__top"><span class="imp-label food-p">Protein</span><span class="food-val" data-testid="pro-val">${fmt(pro.eaten)} <small>/ ${fmt(pro.goal)} g</small></span></div>
-      ${xpbar(Math.round(pro.pct * 100), 'imp-xpbar--protein')}</div>
-    <div class="food-hits">${tick(hits['food:calories'], 'Hit calories', `${fmt(lo)}–${fmt(hi)} · 2-min ${fmt(lo)}–${fmt(g.calMax || 0)}`)}${tick(hits['food:protein'], 'Hit protein', `${fmt(g.proteinGoal)} g · 2-min ${fmt(g.proteinMin)} g`)}</div>
-  </div>`;
-}
-
-// Fast food this week: tick a box for each meal (the max is 2 a week); the box on the left logs one on this day
-function fastFoodBox() {
-  const max = F.getGoals().fastFoodMax || 2;
-  const week = F.fastFoodWeek(ui.date);
-  const day = F.fastFoodOn(ui.date);
-  const over = week > max;
-  const boxes = Array.from({ length: Math.max(max, week) }, (_, i) => `<span class="ff-pass${i < week ? (i >= max ? ' is-over' : ' is-on') : ''}">${i < week ? icon('check') : ''}</span>`).join('');
-  const when = ui.date === today() ? 'today' : 'this day';
-  return box('Fast food', `<div class="ff-row${over ? ' is-over' : ''}">
-      <button class="ff-add" data-f="ff-add" aria-label="Log a fast food meal ${when}">${icon('plus')}</button>
-      <span class="ff-mid"><span class="ff-title"><b>${week}/${max}</b> this week</span>
-        <span class="ff-sub">${over ? 'Over the limit this week' : week === max ? 'No more this week' : `${max - week} left this week`}${day ? ` · ${day} ${when}` : ''}</span></span>
-      <span class="ff-passes">${boxes}</span>
-    </div>
-    ${week ? `<button class="food-link ff-undo" data-f="ff-undo">Remove one</button>` : ''}`);
-}
-
-function renderDay() {
-  const entries = F.entriesFor(ui.date);
-  const day = L.totals(entries);
-  // One list for the whole day, in the order you logged it, with the time next to each
-  const order = (e) => (e.loggedAt ? new Date(e.loggedAt).getTime() : L.MEALS.indexOf(e.meal));
-  const list = [...entries].sort((a, b) => order(a) - order(b));
-  const rows = list.length ? list.map((e) => `
-    <button class="food-row" data-f="edit-entry" data-id="${e.id}">
-      <span class="food-emo">${F.emojiOf(e) || DEFAULT_EMOJI}</span><span class="food-row__mid"><span class="food-row__name">${esc(e.name)}</span><span class="food-row__sub">${[loggedTime(e), e.kind === 'quick' ? '' : entryDetail(e)].filter(Boolean).join(' · ')}</span></span>
-      <span class="food-row__val"><span class="food-c">${fmt(e.cal)}</span><span class="food-p">${fmt(e.protein)} g</span></span>
-    </button>`).join('')
-    : `<p class="food-empty">Nothing logged ${ui.date === today() ? 'today' : 'this day'} yet.</p>`;
-  const date = L.fromISODate(ui.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-
-  return `${box(`${dayTitle(ui.date)} · ${date}`, `${weekStrip()}${hero(day)}`, ui.date === today() ? '' : '<button class="imp-btn imp-btn--sm imp-btn--secondary" data-f="go-today">Today</button>')}
-    ${fastFoodBox()}
-    <section class="imp-panel">
-      <header class="imp-panel__head"><h2 class="imp-panel__title">Food</h2><span class="imp-panel__meta">${calPro(day.cal, day.protein)}</span></header>
-      <div class="imp-panel__body">
-        ${rows}
-        <button class="imp-btn imp-btn--primary imp-btn--block food-addbtn" data-f="open-pick">${icon('plus')}Add food</button>
-      </div>
-    </section>`;
-}
 
 const searchBox = (id, value = '', placeholder = 'Search saved foods') =>
   `<input class="imp-input" id="${id}" type="search" placeholder="${placeholder}" value="${esc(value)}" autocomplete="off" autocorrect="off" spellcheck="false">`;
@@ -494,7 +555,6 @@ const addedMsg = (what) => `${what}${ui.date === today() ? '' : ` · ${shortDate
 
 // ---------- Events ----------
 let suppressClick = false;
-let swipe = null;
 
 export function bind(root) {
   const mine = () => root.dataset.tab === 'food';
@@ -509,22 +569,12 @@ export function bind(root) {
 
     switch (act) {
       case 'back': pop(); break;
-      case 'pick-day': selectDate(el.dataset.date); rerender(); break;
-      case 'week': changeWeek(Number(el.dataset.dir)); break;
-      case 'go-today': selectDate(today()); rerender(); break;
-
-      case 'ff-add': {
-        const max = F.getGoals().fastFoodMax || 2;
-        if (F.fastFoodWeek(ui.date) >= max && !confirm(`That's ${F.fastFoodWeek(ui.date) + 1} this week (max ${max}). Log it anyway?`)) break;
-        F.addFastFood(ui.date, 1);
-        rerender();
-        const w = F.fastFoodWeek(ui.date);
-        toast(w > max ? `Over the limit: ${w}/${max} this week` : `Fast food ${w}/${max} this week`);
+      case 'day': {
+        const to = L.addDays(ui.date, Number(el.dataset.dir));
+        if (to <= today()) { selectDate(to); rerender(); }
         break;
       }
-      case 'ff-undo':
-        if (F.removeFastFood(ui.date)) { rerender(); toast(`Removed · ${F.fastFoodWeek(ui.date)}/${F.getGoals().fastFoodMax || 2} this week`); }
-        break;
+      case 'go-today': selectDate(today()); rerender(); break;
       case 'emoji': {
         const pg = p;
         pickEmoji(pg.emoji ?? el.querySelector('span')?.textContent).then((e) => {
@@ -716,28 +766,27 @@ export function bind(root) {
     push({ view: 'import-confirm', data: r.data, summary: r.summary });
   });
 
-  // Week strip: swipe left/right
+  // The plate and the shelf: drag food on and off
   root.addEventListener('pointerdown', (ev) => {
-    if (!mine()) return;
-    suppressClick = false;
-    swipe = ev.target.closest('[data-swipe="week"]') ? { x: ev.clientX, y: ev.clientY } : null;
+    if (!mine() || ev.button > 0 || drag) return;
+    const tile = ev.target.closest('.fd-tile[data-food], .fd-tile[data-meal], .fd-tile[data-fastfood]');
+    const item = ev.target.closest('.fd-item');
+    if (!tile && !item) return;
+    if (item) ev.preventDefault();
+    startDrag(ev, tile || item, tile ? 'shelf' : 'plate');
   });
-  root.addEventListener('pointerup', (ev) => {
-    if (!swipe) return;
-    const dx = ev.clientX - swipe.x, dy = ev.clientY - swipe.y;
-    swipe = null;
-    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-      suppressClick = true;
-      changeWeek(dx < 0 ? 1 : -1);
-    }
-  });
-  root.addEventListener('pointercancel', () => { swipe = null; });
+  // iOS: once something is lifted, the finger moves it, not the page
+  root.addEventListener('touchmove', (ev) => { if (drag?.on) ev.preventDefault(); }, { passive: false });
+  root.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.fd-tile, .fd-item')) ev.preventDefault(); });
+  window.addEventListener('pointermove', moveDrag, { passive: false });
+  window.addEventListener('pointerup', (ev) => { if (drag && !drag.on) quiet(); endDrag(ev); });
+  window.addEventListener('pointercancel', (ev) => endDrag(ev, true));
 }
 
-function changeWeek(dir) {
-  selectDate(L.addDays(ui.date, 7 * dir));
-  ui.slide = dir > 0 ? 'from-right' : 'from-left';
-  rerender();
+// A tap that opens a page: the click that follows must not land on the new page
+function quiet() {
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 400);
 }
 
 // Re-check today's food day (e.g. on app open or a new day).

@@ -99,16 +99,17 @@ function nice(c) {
 }
 
 /**
- * The scene. `fmt(cents)` formats money. `acts` is the action buttons' HTML.
+ * The scene. `fmt(cents)` formats money. `acts` is the action buttons' HTML; `board` the billboard's face.
  * Balance and goal come from Money; the road only draws them.
  */
-export function roadScene({ name, have, target, fmt, acts, sub, controls = false }) {
+export function roadScene({ name, have, target, fmt, acts, sub, controls = false, board = '' }) {
   const marks = [0.25, 0.5, 0.75].map((f) => nice(target * f)).filter((c, i, a) => c > 0 && c < target && a.indexOf(c) === i);
   const signs = marks.map((c) => `<div class="rd-sign" style="left:${xOf(c, target)}px"><b>${esc(fmt(c))}</b><i></i></div>`).join('')
     + `<div class="rd-sign rd-sign--goal" style="left:${xOf(target, target) + 60}px"><b>${esc(fmt(target))} · ${esc(name)}</b><i></i></div>`;
   const pct = target > 0 ? Math.max(0, Math.min(100, Math.round((have / target) * 100))) : 0;
   return `<div class="scene sc-money" data-have="${have}" data-target="${target}">
     <div class="rd-sky"></div><div class="rd-sun"></div>
+    ${board ? `<button class="rd-board" data-m="graph" aria-label="Balances over time. Tap for the full graph."><span class="rd-board__legs"><i></i><i></i></span><span class="rd-board__face">${board}</span><span class="rd-board__lamps"><i></i><i></i><i></i></span></button>` : ''}
     <div class="rd-world">
       <div class="rd-layer rd-far" style="background-image:${FAR}"></div>
       <div class="rd-layer rd-near" style="background-image:${NEAR}"></div>
@@ -123,12 +124,11 @@ export function roadScene({ name, have, target, fmt, acts, sub, controls = false
       <div class="sc-kicker">Money · ${esc(name)}</div>
       <div class="sc-big rd-big" data-testid="road-have">${esc(fmt(have))}</div>
       <div class="sc-sub rd-sub">${sub ?? (have >= target ? 'You made it. Go get it.' : `${pct}% there · ${esc(fmt(target - have))} to go`)}</div>
-      ${controls ? '<div class="rd-howto"><span><b>Gas cap</b> hold to log a paycheck</span><span><b>Throttle</b> twist down to check in</span></div>' : ''}
+      ${controls ? '<div class="rd-howto"><span><b>Hold gas cap</b> paycheck</span><span><b>Twist throttle</b> check-in</span></div>' : ''}
     </div>
     <div class="rd-trip"><div class="rd-trip__bar"><i class="rd-trip__done" style="width:${pct}%"></i>${marks.map((c) => `<b class="rd-trip__tick" style="left:${(c / target) * 100}%"></b>`).join('')}</div>
       <div class="rd-trip__lb"><span>${esc(fmt(0))}</span>${marks.length ? `<span>${esc(fmt(marks[Math.floor(marks.length / 2)]))}</span>` : ''}<span>${esc(fmt(target))}</span></div></div>
     <div class="sc-acts rd-acts">${acts}</div>
-    <div class="sc-more">${'<svg class="imp-icon sc-more__chev" aria-hidden="true"><use href="assets/icons/icons.svg#next"></use></svg>'}<span>This week</span></div>
   </div>`;
 }
 
@@ -199,7 +199,25 @@ export function mountRoad(root, active) {
     }, 70);
     timers.push(iv);
   }
-  new ResizeObserver(() => { if (!scene.querySelector('.is-riding') && !pending) place(scene, have, false); }).observe(scene);
+  const ro = new ResizeObserver(() => { fitBoard(scene); if (!scene.querySelector('.is-riding') && !pending) place(scene, have, false); });
+  ro.observe(scene);
+  ro.observe(scene.querySelector('.sc-head'));
+  fitBoard(scene);
+}
+
+// The billboard fills the sky between the numbers at the top and the mile signs; on a short screen it shows fewer rows
+function fitBoard(scene) {
+  const board = scene.querySelector('.rd-board');
+  const sign = scene.querySelector('.rd-sign b');
+  if (!board || !sign || !scene.clientHeight) return;
+  const top = scene.getBoundingClientRect().top;
+  const from = scene.querySelector('.sc-head').getBoundingClientRect().bottom - top + 12;
+  const to = sign.getBoundingClientRect().top - top - 14;
+  const h = Math.min(176, to - from);
+  board.style.top = `${from}px`;
+  board.style.height = `${Math.max(0, h)}px`;
+  board.hidden = h < 64;
+  board.classList.toggle('is-short', h < 118);
 }
 
 /** The Money page just came into view: run a ride that was waiting. */

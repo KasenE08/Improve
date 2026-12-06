@@ -163,7 +163,7 @@
 .imp-icon-grid .imp-icon { width: 22px; height: 22px; }
 
 /* ---- Bottom sheet (modal) --------------------------------------------------- */
-.imp-sheet { position: fixed; inset: 0; z-index: 50; display: none; }
+.imp-sheet { position: fixed; inset: 0; z-index: 64; display: none; }
 .imp-sheet.is-open { display: block; }
 .imp-sheet__backdrop { position: absolute; inset: 0; background: rgba(10, 12, 16, .45); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); animation: imp-fade .2s; }
 .imp-sheet__panel {
@@ -199,9 +199,11 @@
 
 /* ---- Toast ------------------------------------------------------------------ */
 .imp-toast[hidden] { display: none; }
-.imp-toast { position: fixed; left: 50%; bottom: calc(var(--imp-tabbar-h) + 20px + env(safe-area-inset-bottom)); z-index: 60;
+.imp-toast { position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 140px); z-index: 68;
   transform: translateX(-50%); padding: 10px 16px; border-radius: 99px; background: var(--imp-text); color: var(--imp-bg);
   font: 600 14px var(--imp-font-head); box-shadow: var(--imp-shadow-lg); white-space: nowrap; animation: imp-toast .25s var(--imp-ease); }
+.imp-toast.has-act { display: flex; align-items: center; gap: 12px; padding: 6px 6px 6px 16px; }
+.imp-toast button { padding: 8px 14px; border-radius: 99px; background: var(--imp-bg); color: var(--imp-accent); font: 800 14px var(--imp-font-head); }
 @keyframes imp-toast { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,7 +1,6 @@
 // Journal page. The scene is a leather notebook: each day you wrote is a page, today's page is the one you
 // write on, and you flip back through the others (swipe the book or use the buttons). Stamps land at the
-// 2-min and Full word counts. Below, on the desk: this week's numbers and every page, newest first
-// (hold a past page to edit it, in the book or the list).
+// 2-min and Full word counts. Every page (newest first, hold one to edit it) and the word goal are in Settings.
 import * as J from '../journal/store.js';
 import { recheckJournal } from '../journal/autocheck.js';
 import * as Stats from '../stats.js';
@@ -11,8 +10,8 @@ import { esc, icon, pct, sheet, toast } from '../ui.js';
 
 const SHOW = 30; // past days in the list before "Show older"
 const BOOK = 14; // pages in the book: the latest written days, then today
-const ui = { showAll: false, leaf: null }; // leaf: the open page (null = today)
-let ctx; // { root, hud }
+const ui = { showAll: false, leaf: null, page: null }; // leaf: the open page (null = today); page: 'pages' from Settings
+let ctx; // { root, refresh, hud }
 const timers = new Map(); // pending saves per day
 
 function label(key) {
@@ -55,11 +54,20 @@ function todayStatus(text, min) {
   };
 }
 
-export const inPage = () => false;
-
-export function render(root, _refresh, hud) {
+/** All pages is open (from Settings): the shell hides the dots and stops page swipes. */
+export const inPage = () => !!ui.page;
+/** From Settings: every page you wrote, or the word goal */
+export function openView(view) {
+  if (view === 'goal') return openSettings();
   flush();
-  ctx = { root, hud: hud || (() => {}) };
+  ui.page = view;
+  ui.showAll = false;
+  ctx.refresh();
+}
+
+export function render(root, refresh, hud) {
+  flush();
+  ctx = { root, refresh: refresh || ctx?.refresh || (() => {}), hud: hud || (() => {}) };
   const j = J.getJournal();
   const today = dayKey();
   const { minWords: min, shortWords: short } = j.settings;
@@ -87,7 +95,25 @@ export function render(root, _refresh, hud) {
     </div>`;
   }).join('');
 
-  // The desk: this week, then every page
+  if (ui.page) { root.innerHTML = pagesPage(j, past, min, short); return; }
+  root.innerHTML = `<div class="screen journal">
+    <div class="scene sc-journal">
+      <div class="sc-head bk-head"><div><div class="sc-kicker">Journal</div><div class="sc-big bk-day" id="bk-day"></div></div><div class="bk-pg" id="bk-pg"></div></div>
+      <div class="bk-wrap" data-book>
+        <div class="bk-cover"></div>
+        <div class="bk-stack">${leaves}</div>
+        <div class="bk-spine"></div><div class="bk-band" aria-hidden="true"></div><div class="bk-ribbon" aria-hidden="true"></div>
+      </div>
+      <div class="sc-acts bk-acts"><button class="sc-btn" data-j="flip" data-dir="-1">${icon('prev')}Earlier</button><button class="sc-btn" data-j="flip" data-dir="1">Later${icon('next')}</button></div>
+    </div>
+  </div>`;
+  showLeaf(false);
+  const ta = root.querySelector('.bk-input');
+  if (ta) ta.scrollTop = ta.scrollHeight;
+}
+
+// All pages (from Settings): this week's numbers, then every page, newest first. Hold a page to edit it.
+function pagesPage(j, past, min, short) {
   const [ws, we] = periodRange('weekly');
   const week = Object.entries(j.days).filter(([k]) => k >= ws && k <= we);
   const weekWords = week.reduce((s, [, v]) => s + J.wordCount(v), 0);
@@ -98,37 +124,20 @@ export function render(root, _refresh, hud) {
       <div class="jr-date"><span>${esc(label(k))}</span><span class="jr-wc">${J.wordCount(j.days[k])} words</span></div>
       <button class="jr-text" data-day="${k}" aria-label="${esc(label(k))}, hold to edit">${esc(j.days[k])}</button>
     </div>`).join('');
-
-  root.innerHTML = `<div class="screen journal">
-    <div class="scene sc-journal">
-      <div class="sc-head bk-head"><div><div class="sc-kicker">Journal</div><div class="sc-big bk-day" id="bk-day"></div></div><div class="bk-pg" id="bk-pg"></div></div>
-      <div class="bk-wrap" data-book>
-        <div class="bk-cover"></div>
-        <div class="bk-stack">${leaves}</div>
-        <div class="bk-spine"></div><div class="bk-band" aria-hidden="true"></div><div class="bk-ribbon" aria-hidden="true"></div>
-      </div>
-      <div class="sc-acts bk-acts"><button class="sc-btn" data-j="flip" data-dir="-1">${icon('prev')}Earlier</button><button class="sc-btn" data-j="flip" data-dir="1">Later${icon('next')}</button>
-        <button class="sc-btn" data-menu="journal" aria-label="Journal settings">${icon('more')}</button></div>
-      <div class="sc-more">${icon('next', 'sc-more__chev')}<span>All pages</span></div>
-    </div>
-    <div class="pg-details paper">
-      <section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">This week</h2>
-          <button class="imp-btn imp-btn--sm imp-btn--secondary" data-j="settings">Word goal</button></header>
-        <div class="imp-panel__body"><div class="jr-stats">
-          <div><b>${weekWords.toLocaleString('en-US')}</b><span>words</span></div>
-          <div><b>${week.length}</b><span>day${week.length === 1 ? '' : 's'} written</span></div>
-          <div><b>${full}</b><span>Full pages ever</span></div></div>
-          <p class="jr-hint">Full at ${min} words · 2-min at ${short}.</p></div></section>
-      ${past.length ? `<section class="imp-panel jr-note"><header class="imp-panel__head"><h2 class="imp-panel__title">All pages</h2><span class="imp-panel__meta">${past.length}</span></header>
-        <div class="imp-panel__body">
-          <p class="jr-hint jr-holdhint">Hold a page to edit it</p>${days}
-          ${past.length > shown.length ? `<button class="imp-btn imp-btn--secondary imp-btn--block jr-older" data-j="older">Show ${past.length - shown.length} older day${past.length - shown.length === 1 ? '' : 's'}</button>` : ''}
-        </div></section>` : ''}
-    </div>
-  </div>`;
-  showLeaf(false);
-  const ta = root.querySelector('.bk-input');
-  if (ta) ta.scrollTop = ta.scrollHeight;
+  return `<div class="screen journal journal-sub"><div class="pg-details paper">
+    <div class="food-nav"><button class="food-back" data-j="back" aria-label="Back">${icon('prev')}</button><h2>All pages</h2><span></span></div>
+    <section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">This week</h2></header>
+      <div class="imp-panel__body"><div class="jr-stats">
+        <div><b>${weekWords.toLocaleString('en-US')}</b><span>words</span></div>
+        <div><b>${week.length}</b><span>day${week.length === 1 ? '' : 's'} written</span></div>
+        <div><b>${full}</b><span>Full pages ever</span></div></div>
+        <p class="jr-hint">Full at ${min} words · 2-min at ${short}.</p></div></section>
+    <section class="imp-panel jr-note"><header class="imp-panel__head"><h2 class="imp-panel__title">Every page</h2><span class="imp-panel__meta">${past.length}</span></header>
+      <div class="imp-panel__body">
+        ${past.length ? `<p class="jr-hint jr-holdhint">Hold a page to edit it</p>${days}` : '<p class="jr-hint">Pages you write show up here from tomorrow.</p>'}
+        ${past.length > shown.length ? `<button class="imp-btn imp-btn--secondary imp-btn--block jr-older" data-j="older">Show ${past.length - shown.length} older day${past.length - shown.length === 1 ? '' : 's'}</button>` : ''}
+      </div></section>
+  </div></div>`;
 }
 
 // Flip the book to ui.leaf: earlier pages are turned over to the left, the open page sits on top.
@@ -209,7 +218,7 @@ function openSettings() {
         const before = Stats.compute();
         const added = recheckJournal();
         ctx.hud();
-        render(ctx.root, null, ctx.hud);
+        ctx.refresh();
         celebrate(before, Stats.compute(), added);
         toast('Saved');
       };
@@ -217,8 +226,6 @@ function openSettings() {
   });
 }
 
-/** ⋯ on the book */
-export const openMenu = () => openSettings();
 
 export function bind(root) {
   let hold = null;
@@ -273,11 +280,12 @@ export function bind(root) {
     const el = e.target.closest('[data-j]');
     if (!el) return;
     if (el.dataset.j === 'older') { ui.showAll = true; render(ctx.root, null, ctx.hud); }
+    if (el.dataset.j === 'back') { flush(); ui.page = null; ctx.refresh(); }
     if (el.dataset.j === 'settings') openSettings();
     if (el.dataset.j === 'flip') flip(Number(el.dataset.dir));
   });
   document.addEventListener('keydown', (e) => {
-    if (!root.closest('.pg')?.classList.contains('is-active') || e.target.closest('textarea, input')) return;
+    if (ui.page || !root.closest('.pg')?.classList.contains('is-active') || e.target.closest('textarea, input')) return;
     if (e.key === 'ArrowLeft') flip(-1);
     if (e.key === 'ArrowRight') flip(1);
   });

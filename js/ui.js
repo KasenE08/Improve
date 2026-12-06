@@ -209,13 +209,19 @@ export function perfectBurst(kind, { sub = '', count = 0 } = {}) {
 }
 
 let toastTimer;
-export function toast(msg) {
+export function toast(msg, action = null) {
   let t = document.querySelector('.imp-toast');
-  if (!t) { t = document.createElement('div'); t.className = 'imp-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+  if (!t) {
+    t = document.createElement('div'); t.className = 'imp-toast'; t.setAttribute('role', 'status'); document.body.appendChild(t);
+    t.addEventListener('click', (e) => { if (!e.target.closest('button')) return; const fn = t.act; t.act = null; t.hidden = true; fn?.(); });
+  }
   t.textContent = msg;
+  t.act = action?.fn || null;
+  t.classList.toggle('has-act', !!action);
+  if (action) { const b = document.createElement('button'); b.type = 'button'; b.textContent = action.label; t.appendChild(b); }
   t.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { t.hidden = true; }, 1800);
+  toastTimer = setTimeout(() => { t.hidden = true; t.act = null; }, action ? 4000 : 1800);
 }
 
 // ---- Bottom sheet ----
