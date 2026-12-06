@@ -6,7 +6,7 @@ import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
 import { dayKey, fromDayKey, periodRange } from '../dates.js';
 import { esc, icon, toast, sheet, pageTop } from '../ui.js';
-import { roadScene, mountRoad, showRoad } from '../scenes/road.js';
+import { roadScene, mountRoad, showRoad, bindBike } from '../scenes/road.js';
 
 const KIND = { expense: 'Expense', income: 'Paycheck', saving: 'To savings', transfer: 'Move' };
 
@@ -46,7 +46,10 @@ export function render(root, refresh) {
   const body = ui.page === 'settings' ? nav('Cash back & settings') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : '';
   root.innerHTML = ui.page ? `<div class="screen money money-sub roadside"><div class="pg-details">${body}</div></div>`
     : `<div class="screen money">${scene(s)}<div class="pg-details roadside">${main(s)}</div></div>`;
-  if (!ui.page) mountRoad(root, !!root.closest('.pg')?.classList.contains('is-active'));
+  if (!ui.page) {
+    mountRoad(root, !!root.closest('.pg')?.classList.contains('is-active'));
+    bindBike(root, { onFuel: () => openPage('payday'), onThrottle: () => openCheckin() });
+  }
   // Settings: put back anything typed before switching pay schedule or saving mode
   if (ui.page === 'settings' && ui.typed) {
     for (const [id, v] of Object.entries(ui.typed)) { const el = root.querySelector('#' + id); if (el) el.value = v; }
@@ -61,18 +64,14 @@ export const inPage = () => !!ui.page;
 /** The Money page came into view: the bike rides if the balance changed. */
 export const onShow = () => showRoad();
 
-// The road: the savings goal as a trip. Buttons: log a paycheck, the Sunday check-in, ⋯
+// The road: the savings goal as a trip. The bike is the controls: hold the gas cap to log a paycheck, twist the
+// throttle for the Sunday check-in. Goal, paychecks and cash back are a button at the top of the details below.
 function scene(s) {
   const g = s.settings.goal;
   const have = L.balances(s)[g.account] ?? 0;
-  const [ws, we] = periodRange('weekly');
-  const ci = L.checkins(s).filter((e) => !e.source && e.date >= ws && e.date <= we).pop();
-  const acts = !s.accounts?.length
-    ? `<button class="sc-btn sc-btn--main" data-m="acct-setup">Set up accounts</button><button class="sc-btn" data-menu="money" aria-label="Goal, paychecks and cash back">${icon('more')}</button>`
-    : `<button class="sc-btn sc-btn--main" data-m="page" data-page="payday">${icon('plus')}Paycheck</button>
-       <button class="sc-btn${ci ? ' is-done' : ''}" data-m="checkin">${ci ? `${icon('check')}Checked in` : isSunday() ? 'Check in' : 'Check-in Sun'}</button>
-       <button class="sc-btn" data-menu="money" aria-label="Goal, paychecks and cash back">${icon('more')}</button>`;
-  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts });
+  const setup = !!s.accounts?.length;
+  const acts = setup ? '' : '<button class="sc-btn sc-btn--main" data-m="acct-setup">Set up accounts</button>';
+  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts, controls: setup });
 }
 
 /** Leaving Money: start on the main page next time. */
@@ -206,7 +205,8 @@ function graphPanel(s) {
 
 function main(s) {
   if (!s.accounts?.length) return `${accountsPanel(s)}`;
-  return `${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
+  const more = `<button class="imp-btn imp-btn--secondary imp-btn--block mon-more" data-menu="money">${icon('more')}Goal, paychecks &amp; cash back</button>`;
+  return `${more}${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
 }
 
 // ---- Accounts ----

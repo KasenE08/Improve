@@ -142,28 +142,29 @@
 
 /* ---------- Money: the road ---------- */
 .pg--money { background: #1d2124; }
-.sc-money { --g: calc(env(safe-area-inset-bottom) + 190px); background: linear-gradient(180deg, #0d1813 0%, #183428 30%, #4c6b48 52%, #c99a4a 68%, #f0c97c 76%); }
-.rd-sun { position: absolute; left: 60%; bottom: calc(var(--g) + 120px); width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0, #f3d08a 45%, rgba(232, 176, 74, 0) 70%); }
+.sc-money { --g: calc(env(safe-area-inset-bottom) + 118px); background: linear-gradient(180deg, #0d1813 0%, #183428 30%, #4c6b48 52%, #c99a4a 68%, #f0c97c 76%); }
+.rd-sun { position: absolute; left: 60%; bottom: calc(var(--g) + 200px); width: 130px; height: 130px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0, #f3d08a 45%, rgba(232, 176, 74, 0) 70%); }
 .rd-world { position: absolute; left: 0; top: 0; bottom: 0; width: 2200px; will-change: transform; transition: transform 1.6s cubic-bezier(.35, .1, .25, 1); }
 .rd-layer { position: absolute; left: 0; right: 0; background-repeat: repeat-x; }
-.rd-far { bottom: calc(var(--g) + 128px); height: 150px; background-size: 620px 150px; }
-.rd-near { bottom: calc(var(--g) + 104px); height: 120px; background-size: 420px 120px; }
-.rd-trees { bottom: calc(var(--g) + 104px); height: 60px; background-size: 240px 60px; }
+.rd-far { bottom: calc(var(--g) + 144px); height: 150px; background-size: 620px 150px; }
+.rd-near { bottom: calc(var(--g) + 120px); height: 120px; background-size: 420px 120px; }
+.rd-trees { bottom: calc(var(--g) + 120px); height: 60px; background-size: 240px 60px; }
 .rd-ground { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--g) - 16px); background: linear-gradient(180deg, #2d4a2f, #172a1c 60%, #12211a); }
 .rd-gravel { position: absolute; left: 0; right: 0; bottom: calc(var(--g) - 16px); height: 16px; background: linear-gradient(180deg, #5c5f4d, #2d4a2f); }
-.rd-road { position: absolute; left: 0; right: 0; bottom: var(--g); height: 104px; background: linear-gradient(180deg, #4f6a3a 0 8px, #8c8466 8px 13px, #3a3d42 13px, #2b2d31 100%); }
+.rd-road { position: absolute; left: 0; right: 0; bottom: var(--g); height: 120px; background: linear-gradient(180deg, #4f6a3a 0 8px, #8c8466 8px 13px, #3a3d42 13px, #2b2d31 100%); }
 .rd-edge { position: absolute; left: 0; right: 0; height: 4px; background: #e9e5da; opacity: .9; }
 .rd-edge--top { top: 16px; }
 .rd-edge--bot { bottom: 4px; }
-.rd-lane { position: absolute; left: 0; right: 0; top: 56px; height: 5px; background: repeating-linear-gradient(90deg, #e8b04a 0 46px, transparent 46px 86px); }
-.rd-sign { position: absolute; bottom: calc(var(--g) + 104px); transform: translateX(-50%); display: grid; justify-items: center; }
+.rd-lane { position: absolute; left: 0; right: 0; top: 64px; height: 5px; background: repeating-linear-gradient(90deg, #e8b04a 0 46px, transparent 46px 86px); }
+.rd-sign { position: absolute; bottom: calc(var(--g) + 112px); transform: translateX(-50%); display: grid; justify-items: center; }
 .rd-sign b { display: block; background: #1f6b45; color: #f2ecdc; border: 3px solid #f2ecdc; border-radius: 8px; padding: 5px 10px; font: 800 14px var(--imp-font-head); white-space: nowrap; box-shadow: 0 3px 0 rgba(0, 0, 0, .3); font-variant-numeric: tabular-nums; }
-.rd-sign i { display: block; width: 5px; height: 40px; background: linear-gradient(90deg, #9aa0a6, #5f656b); }
+.rd-sign i { display: block; width: 6px; height: 158px; background: linear-gradient(90deg, #9aa0a6, #5f656b); }
 .rd-sign--goal b { background: var(--imp-accent); color: #14261f; border-color: #fff3c4; font: 800 16px var(--imp-font-display); padding: 7px 12px; }
-.rd-bikewrap { position: absolute; z-index: 4; left: 31%; bottom: calc(var(--g) + 18px); width: min(56vw, 220px); transform: translateX(-50%); }
+.rd-bikewrap { position: absolute; z-index: 4; left: 47%; bottom: calc(var(--g) + 20px); width: min(90vw, 390px); transform: translateX(-50%); }
 .rd-bikewrap svg { width: 100%; display: block; overflow: visible; }
 .rd-body { transform-origin: 50% 100%; }
 .is-riding .rd-body { animation: rd-bump .18s ease-in-out infinite alternate; }
+.is-revving .rd-body { animation: rd-bump .05s linear infinite alternate; }
 @keyframes rd-bump { to { transform: translateY(-1.5px); } }
 .rd-spin { transform-box: fill-box; transform-origin: center; }
 .is-riding .rd-spin { animation: rd-spin .18s linear infinite; }
@@ -172,10 +173,31 @@
 .rd-puff { position: absolute; z-index: 5; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; pointer-events: none; filter: blur(1px);
   background: radial-gradient(circle, rgba(236, 234, 226, 1), rgba(210, 208, 200, .5) 45%, rgba(200, 198, 190, 0) 72%); }
 .sc-money .sc-sub { color: rgba(242, 236, 220, .85); }
-.rd-trip { position: absolute; z-index: 5; left: 20px; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 116px); padding: 10px 12px 8px; border-radius: 14px; background: rgba(10, 20, 15, .45); }
+.rd-trip { position: absolute; z-index: 5; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 30px); padding: 10px 12px 8px; border-radius: 14px; background: rgba(10, 20, 15, .45); }
 .rd-trip__bar { position: relative; height: 10px; border-radius: 6px; background: rgba(242, 236, 220, .16); }
 .rd-trip__done { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--imp-accent); transition: width 1.6s cubic-bezier(.35, .1, .25, 1); }
 .rd-trip__tick { position: absolute; top: -3px; width: 3px; height: 16px; margin-left: -1.5px; background: #f2ecdc; border-radius: 2px; }
+.rd-hot { fill: transparent; pointer-events: all; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.rd-ring { fill: none; stroke: #e8b04a; stroke-width: 6; opacity: .85; pointer-events: none; transform-box: fill-box; transform-origin: center; animation: rd-pulse 1.8s ease-in-out infinite; }
+@keyframes rd-pulse { 50% { opacity: .3; transform: scale(1.14); } }
+.rd-prog { fill: none; stroke: #fff3c4; stroke-width: 10; stroke-linecap: round; pointer-events: none; }
+.rd-howto { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.rd-howto span { font: 700 12.5px var(--imp-font-body); color: rgba(242, 236, 220, .85); background: rgba(10, 20, 15, .5); border-radius: 99px; padding: 4px 10px; }
+.rd-howto b { color: var(--imp-accent); font-weight: 800; margin-right: 3px; }
+.is-fueling .rd-ring, .is-revving .rd-ring { opacity: 0; animation: none; }
+.rd-gun__in { transform: translate(18px, -64px); transition: transform .3s cubic-bezier(.2, .9, .3, 1.2); }
+.is-fueling .rd-gun__in { transform: none; }
+.rd-gun__trig { transition: transform .15s; }
+.is-fueling .rd-gun__trig { transform: translate(5px, -5px); }
+.rd-gun__drop { opacity: 0; }
+.is-fueling .rd-gun__drop { animation: rd-drip .3s linear infinite; }
+@keyframes rd-drip { from { opacity: 1; transform: translateY(-4px); } to { opacity: 0; transform: translateY(16px); } }
+.rd-meter { position: absolute; z-index: 6; left: 22px; right: 22px; top: calc(env(safe-area-inset-top) + 238px); display: flex; align-items: center; gap: 10px; opacity: 0; transition: opacity .15s; pointer-events: none; }
+.rd-meter.is-on { opacity: 1; }
+.rd-meter b { flex: none; width: 74px; font: 900 12px var(--imp-font-head); letter-spacing: .12em; color: var(--imp-accent); }
+.rd-meter i { flex: 1; height: 12px; border-radius: 6px; background: rgba(10, 20, 15, .6); overflow: hidden; }
+.rd-meter u { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7bd88f, #e8b04a 70%, #f07a5f); }
+.mon-more { margin-bottom: 2px; }
 .rd-trip__lb { display: flex; justify-content: space-between; margin-top: 6px; font: 800 12px var(--imp-font-head); color: rgba(242, 236, 220, .8); font-variant-numeric: tabular-nums; }
 
 /* Money details: the road keeps going; panels are highway signs */
@@ -264,5 +286,5 @@
 @media (prefers-reduced-motion: reduce) {
   .sc-plate, .wt-wave, .wt-bub, .sc-more__chev, .wt-drain.is-on .wt-drain__grate, .wt-drain.is-on::after { animation: none; }
   .wt-fill, .wt-mark, .rd-world, .rd-trip__done, .bk-leaf, .bk-stamp, .sc-bar i { transition: none; }
-  .is-riding .rd-body, .is-riding .rd-spin { animation: none; }
+  .is-riding .rd-body, .is-riding .rd-spin, .is-revving .rd-body, .rd-ring, .is-fueling .rd-gun__drop { animation: none; }
 }
