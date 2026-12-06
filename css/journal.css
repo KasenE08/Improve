@@ -30,3 +30,5 @@
 .jr-input::placeholder { color: var(--imp-muted); }
 .jr-input--past { min-height: 80px; border-color: var(--imp-warn); }
 .jr-day.is-today .jr-date { color: var(--imp-text); }
+.journal-sub .food-nav, .journal-sub .food-nav h2 { color: #f2ecdc; }
+.journal-sub .food-nav { background: rgba(13, 24, 19, .82); border-radius: 14px; padding: 4px 8px; }

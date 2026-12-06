@@ -1,4 +1,6 @@
-// Profile tab: name, streaks, backup, credits. (Ranks editor kept but not shown while levels are hidden.)
+// Settings (the gear): your name, then each page's settings and lists (Food, Water, Money, Journal), then backup.
+// A row marked `tab:view` opens that page's view; `:sheet` ones open over Settings, the rest open on their page
+// and Back comes back here. (Ranks editor kept but not shown while levels are hidden.)
 import * as H from '../habits.js';
 import * as R from '../rewards.js';
 import * as Stats from '../stats.js';
@@ -6,8 +8,41 @@ import * as Backup from '../backup.js';
 import { dayKey, appNow } from '../dates.js';
 import { getRanks, saveRanks, DEFAULT_RANKS } from '../levels.js';
 import { esc, icon, panel, streakBadge, sheet, toast } from '../ui.js';
+import * as F from '../food/store.js';
+import * as M from '../money/store.js';
+import * as ML from '../money/logic.js';
+import * as J from '../journal/store.js';
 
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
+const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
+
+// One settings group per page
+function pageGroups() {
+  const open = (to, ic, title, sub) => `<button class="g-row" data-open="${to}"><span class="g-icon">${icon(ic)}</span><span class="g-main"><span class="g-title">${title}</span>${sub ? `<span class="g-sub">${esc(sub)}</span>` : ''}</span>${icon('next', 'prof-go')}</button>`;
+  const group = (title, rows) => `<section class="set-sec"><h2 class="set-h">${title}</h2><div class="group prof-group">${rows}</div></section>`;
+  const fs = F.getState(), g = F.getGoals();
+  const ms = M.getState();
+  const goal = ms.settings.goal;
+  const cur = (c) => ML.fmtMoney(c, ms.settings.currency);
+  const setup = !!ms.accounts?.length;
+  const days = Object.keys(J.getJournal().days).filter((k) => k < dayKey()).length;
+  const jw = J.getJournal().settings;
+  return group('Food', open('food:foods', 'food', 'Saved foods', plural(fs.foods.length, 'food'))
+      + open('food:meals', 'bag', 'Saved meals', plural(fs.savedMeals.length, 'meal'))
+      + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein · fast food ${g.fastFoodMax || 2} a week`))
+    + group('Water', open('water:goals:sheet', 'star', 'Goals', `${fmt(g.waterGoal)} oz · 2-min ${fmt(g.waterMin || 0)} oz`)
+      + open('water:week:sheet', 'calendar', 'This week', 'Every day\'s glass'))
+    + group('Money', open('money:goal:sheet', 'star', 'Savings goal', `${goal.name} · ${cur(goal.target)}`)
+      + (setup ? open('money:week', 'calendar', 'This week', 'Check-in, paychecks and totals')
+        + open('money:accounts', 'bank', 'Accounts', ms.accounts.map((a) => a.name).join(' · '))
+        + open('money:payday', 'cash', 'Paycheck split', 'How each paycheck divides, every payday')
+        + open('money:history', 'scroll', 'History', 'Everything logged, month by month')
+        + open('money:graph:sheet', 'trophy', 'Balances over time', 'The billboard, full size')
+        + open('money:settings', 'piggy', 'Cash back & currency', ms.settings.cashback?.rate ? `${ms.settings.cashback.rate}% cash back` : 'Card cash back, currency')
+        : open('money:accounts', 'bank', 'Set up accounts', 'Your checking and savings balances')))
+    + group('Journal', open('journal:pages', 'book', 'All pages', days ? plural(days, 'page') : 'Nothing yet')
+      + open('journal:goal:sheet', 'quill', 'Word goal', `Full ${fmt(jw.minWords)} words · 2-min ${fmt(jw.shortWords)}`));
+}
 
 export function render(root) {
   const p = H.getProfile();
@@ -36,6 +71,7 @@ export function render(root) {
         <div><b>${fmt(streaks.length)}</b><span>Streaks</span></div>
       </div>` : ''}
     </div></section>
+    ${pageGroups()}
     ${habitsOn && streaks.length ? panel({ title: 'Streaks', body: streakList }) : ''}
     <section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">Backup</h2><span class="imp-panel__meta ${daysSince == null || daysSince > 7 ? 'prof-warn' : ''}">Last: ${lastTxt}</span></header>
       <div class="imp-panel__body"><div class="group prof-group">

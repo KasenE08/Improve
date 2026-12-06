@@ -1,4 +1,5 @@
-// Money: one page (month summary, accounts, budget, history). Budgets and paychecks open from ⋯ in the top bar.
+// Money: the road is the page. The bike logs paychecks (gas cap) and check-ins (throttle); the billboard is the
+// balance graph. Everything else (this week, accounts, paycheck split, cash back, history) opens from Settings.
 import * as L from '../money/logic.js';
 import * as M from '../money/store.js';
 import { recheckMoney } from '../money/autocheck.js';
@@ -10,7 +11,7 @@ import { roadScene, mountRoad, showRoad, bindBike } from '../scenes/road.js';
 
 const KIND = { expense: 'Expense', income: 'Paycheck', saving: 'To savings', transfer: 'Move' };
 
-// page: null = the main page, 'budget' or 'settings' = a page pushed from the ⋯ menu
+// page: null = the road; 'payday' (the gas cap, or Settings), 'week', 'accounts', 'history', 'settings' (from Settings)
 const ui = { page: null, month: dayKey().slice(0, 7) };
 let ctx;
 const rerender = () => ctx.refresh();
@@ -43,9 +44,16 @@ const nav = (title) => `<div class="food-nav mon-pagenav"><button class="food-ba
 export function render(root, refresh) {
   ctx = { root, refresh };
   const s = M.getState();
-  const body = ui.page === 'settings' ? nav('Cash back & settings') + settings(s) : ui.page === 'payday' ? nav('Payday') + paydayPage(s) : '';
-  root.innerHTML = ui.page ? `<div class="screen money money-sub roadside"><div class="pg-details">${body}</div></div>`
-    : `<div class="screen money">${scene(s)}<div class="pg-details roadside">${main(s)}</div></div>`;
+  const PAGES = {
+    settings: () => nav('Cash back & currency') + settings(s),
+    payday: () => nav('Payday') + paydayPage(s),
+    week: () => nav('This week') + (s.accounts?.length ? `${weekPanel(s)}${checkinPanel(s)}${paydayTotalsBox(s)}` : accountsPanel(s)),
+    accounts: () => nav('Accounts') + accountsPanel(s),
+    history: () => nav('History') + history(s),
+  };
+  if (ui.page && !PAGES[ui.page]) ui.page = null;
+  root.innerHTML = ui.page ? `<div class="screen money money-sub roadside"><div class="pg-details">${PAGES[ui.page]()}</div></div>`
+    : `<div class="screen money">${scene(s)}</div>`;
   if (!ui.page) {
     mountRoad(root, !!root.closest('.pg')?.classList.contains('is-active'));
     bindBike(root, { onFuel: () => openPage('payday'), onThrottle: () => openCheckin() });
@@ -59,19 +67,48 @@ function keepTyped() {
   ui.typed = { ...(ui.typed || {}) };
   for (const el of ctx.root.querySelectorAll('.money input[id]')) ui.typed[el.id] = el.value;
 }
-/** A page (Payday, settings) is open: the shell hides the dots and stops page swipes. */
+/** A page (Payday, or one opened from Settings) is open: the shell hides the dots and stops page swipes. */
 export const inPage = () => !!ui.page;
 /** The Money page came into view: the bike rides if the balance changed. */
 export const onShow = () => showRoad();
 
 // The road: the savings goal as a trip. The bike is the controls: hold the gas cap to log a paycheck, twist the
-// throttle for the Sunday check-in. Goal, paychecks and cash back are a button at the top of the details below.
+// throttle for the Sunday check-in. The billboard shows each balance over time (tap it for the full graph).
 function scene(s) {
   const g = s.settings.goal;
   const have = L.balances(s)[g.account] ?? 0;
   const setup = !!s.accounts?.length;
   const acts = setup ? '' : '<button class="sc-btn sc-btn--main" data-m="acct-setup">Set up accounts</button>';
-  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts, controls: setup });
+  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts, controls: setup, board: setup ? billboard(s) : '' });
+}
+
+// The billboard: one row per account (Apple Cash rides with Spend), its line across every check-in and where it is now
+function billboard(s) {
+  const series = L.balanceSeries(s, undefined, { withNow: false, combine: true }).filter((x) => x.points.length);
+  if (!series.length || L.checkins(s).length < 1) return '<span class="bb-title">Balances</span><span class="bb-empty">Your first Sunday check-in starts the graph</span>';
+  const pts = series.flatMap((x) => x.points);
+  const t = (p) => new Date(p.at).getTime();
+  const t0 = Math.min(...pts.map(t)), t1 = Math.max(...pts.map(t), t0 + 86400000);
+  let o = 0;
+  const rows = series.slice(0, 3).map((sr) => {
+    const c = LINE[sr.id] || OTHER[o++ % OTHER.length];
+    const vs = sr.points.map((p) => p.v);
+    let lo = Math.min(...vs), hi = Math.max(...vs);
+    if (hi - lo < 100) { const mid = (hi + lo) / 2; lo = mid - 50; hi = mid + 50; }
+    const x = (p) => 3 + ((t(p) - t0) / (t1 - t0)) * 94, y = (v) => 3 + (1 - (v - lo) / (hi - lo)) * 18;
+    const line = sr.points.map((p) => `${x(p).toFixed(1)},${y(p.v).toFixed(1)}`).join(' ');
+    const last = sr.points[sr.points.length - 1], prev = sr.points[sr.points.length - 2];
+    const d = prev ? last.v - prev.v : 0;
+    return `<span class="bb-row"><span class="bb-name"><i style="background:${c}"></i>${esc(sr.name)}</span>
+      <svg class="bb-line" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${line}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+      <span class="bb-val"><b>${esc(money(s, last.v))}</b>${d ? `<small class="${d > 0 ? 'is-up' : 'is-down'}">${d > 0 ? '▲' : '▼'} ${esc(money(s, Math.abs(d)))}</small>` : ''}</span></span>`;
+  }).join('');
+  const since = new Date(t0).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return `<span class="bb-title">Balances<small>since ${since} · tap for more</small></span>${rows}`;
+}
+
+function openGraph() {
+  sheet.open({ title: 'Over time', body: graphBody(M.getState()) });
 }
 
 /** Leaving Money: start on the main page next time. */
@@ -83,26 +120,11 @@ function openPage(page) {
   pageTop(ctx.root);
 }
 
-/** ⋯ in the top bar: the savings goal, and paychecks & cash back. */
-export function openMenu() {
-  const s = M.getState();
-  const g = s.settings.goal;
-  const row = (act, ic, title, sub) => `<button class="g-row food-menu-row" data-go="${act}"><span class="g-icon">${icon(ic)}</span><span class="g-main"><span class="g-title">${title}</span><span class="g-sub">${esc(sub)}</span></span>${icon('next')}</button>`;
-  sheet.open({
-    title: 'Money',
-    body: `<div class="group">
-      ${row('goal', 'star', 'Savings goal', `${g.name} · ${money(s, g.target)}`)}
-      ${row('settings', 'piggy', 'Cash back & settings', s.settings.cashback?.rate ? `${s.settings.cashback.rate}% cash back` : 'Cash back, currency')}
-    </div>`,
-    onMount(b) {
-      b.onclick = (e) => {
-        const p = e.target.closest('[data-go]')?.dataset.go;
-        if (!p) return;
-        sheet.close();
-        if (p === 'goal') setTimeout(openGoal, 250); else openPage(p);
-      };
-    },
-  });
+/** From Settings: the savings goal (a sheet) or one of the Money pages */
+export function openView(view) {
+  if (view === 'goal') return openGoal();
+  if (view === 'graph') return openGraph();
+  openPage(view);
 }
 
 const money = (s, c) => L.fmtMoney(c, s.settings.currency);
@@ -148,11 +170,11 @@ function checkinPanel(s) {
 // Graph: one line per account, every check-in, all time
 const LINE = { checking: '#3b82f6', savings: '#22c55e' };
 const OTHER = ['#a855f7', '#f97316', '#eab308', '#ef4444'];
-function graphPanel(s) {
+function graphBody(s) {
   // Real numbers only: each account's starting balance and what the bank showed at each check-in
   const series = L.balanceSeries(s, undefined, { withNow: false, combine: true }).filter((x) => x.points.length);
   const pts = series.flatMap((x) => x.points);
-  if (!series.length || L.checkins(s).length < 1) return box('Over time', '<p class="mon-empty">Your first check-in starts the graph.</p>');
+  if (!series.length || L.checkins(s).length < 1) return '<p class="mon-empty">Your first check-in starts the graph.</p>';
   const t = (p) => new Date(p.at).getTime();
   const t0 = Math.min(...pts.map(t)), t1 = Math.max(...pts.map(t), t0 + 86400000);
   let o = 0;
@@ -199,14 +221,8 @@ function graphPanel(s) {
         ${labels}</svg></div>`;
   };
   const fmtD = (ms) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  return box('Over time', `${series.map(chart).join('')}
-    <div class="mon-graph__axis"><span>${fmtD(t0)}</span><span>${fmtD(t1)}</span></div>`);
-}
-
-function main(s) {
-  if (!s.accounts?.length) return `${accountsPanel(s)}`;
-  const more = `<button class="imp-btn imp-btn--secondary imp-btn--block mon-more" data-menu="money">${icon('more')}Goal, paychecks &amp; cash back</button>`;
-  return `${more}${weekPanel(s)}${paydayTotalsBox(s)}${checkinPanel(s)}${accountsPanel(s)}${graphPanel(s)}${history(s)}`;
+  return `${series.map(chart).join('')}
+    <div class="mon-graph__axis"><span>${fmtD(t0)}</span><span>${fmtD(t1)}</span></div>`;
 }
 
 // ---- Accounts ----
@@ -493,7 +509,7 @@ function settings(s) {
       <label class="imp-field"><span class="imp-label">Currency symbol</span><input class="imp-input" id="s-cur" maxlength="3" value="${esc(s.settings.currency)}"></label>
       <p class="food-err" id="s-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" data-m="save-settings">Save settings</button>
-      <p class="mon-note">Money is included in the backup on the You page.</p></div>`)}`;
+      <p class="mon-note">Money is included in the backup in Settings.</p></div>`)}`;
 }
 
 // Card cash back: % of spending, and the account it's paid into
@@ -807,6 +823,7 @@ export function bind(root) {
       case 'payday-done': markPayday(); break;
       case 'payday-save': savePaydaySettings(); break;
       case 'goal': openGoal(); break;
+      case 'graph': openGraph(); break;
       case 'acct': openAccount(el.dataset.id); break;
       case 'acct-add': openAddAccount(); break;
 

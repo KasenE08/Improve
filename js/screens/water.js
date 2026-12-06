@@ -1,13 +1,13 @@
 // Water page. The scene is the glass you're filling: hold the tap to pour (slow at first, then faster) and hold
 // the drain to let some out; the water moves while you hold and is saved when you let go. Lines mark the 2-min
-// amount and the goal. Below: this week's glasses and the goals.
+// amount and the goal. Goals and this week's glasses are in Settings.
 // Water lives in the food data (oz per food day), so "Hit water" still ticks the same way.
 import * as L from '../food/logic.js';
 import * as F from '../food/store.js';
 import * as Auto from '../food/autocheck.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
-import { icon, toast, sheet, waterWin } from '../ui.js';
+import { toast, sheet, waterWin } from '../ui.js';
 
 const today = () => L.appDateFor(new Date());
 const fmt = (n) => (Math.round(n * 10) / 10).toLocaleString('en-US');
@@ -66,9 +66,7 @@ export function render(root, refresh) {
       </div>
       <button class="wt-tap" data-hold="1" aria-label="Hold to pour water">${TAP}<span class="wt-hint">Hold to pour</span></button><i class="wt-stream"></i>
       <button class="wt-drain" data-hold="-1" aria-label="Hold to drain water"${oz > 0 ? '' : ' disabled'}>${DRAIN}<span class="wt-hint">Hold to drain</span></button>
-      <div class="sc-more">${icon('next', 'sc-more__chev')}<span>This week</span></div>
     </div>
-    <div class="pg-details">${weekPanel(date, g)}${goalsPanel(g)}</div>
   </div>`;
   // Rise (or fall) from what was showing before
   const fill = root.querySelector('.wt-fill');
@@ -91,16 +89,14 @@ function weekPanel(date, g) {
       <b>${k > date ? '–' : fmt(oz)}</b><span>${dd.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2)}</span></div>`;
   }).join('');
   const hit = days.filter((k) => k <= date && F.waterFor(k) >= g.waterGoal).length;
-  return `<section class="imp-panel glass"><header class="imp-panel__head"><h2 class="imp-panel__title">This week</h2><span class="imp-panel__meta">${fmt(total)} oz · goal ${hit}×</span></header>
-    <div class="imp-panel__body"><div class="wt-week">${glasses}</div></div></section>`;
+  return `<div class="wt-weekhead"><b>${fmt(total)} oz</b> this week · goal hit ${hit}×</div><div class="wt-week">${glasses}</div>`;
 }
 
-function goalsPanel(g) {
-  const row = (label, v) => `<div class="wt-goal"><span>${label}</span><b>${fmt(v)} oz</b></div>`;
-  return `<section class="imp-panel glass"><header class="imp-panel__head"><h2 class="imp-panel__title">Goals</h2>
-      <button class="imp-btn imp-btn--sm imp-btn--secondary" data-w="goals">Change</button></header>
-    <div class="imp-panel__body"><div class="wt-goals">${row('Full', g.waterGoal)}${row('2-min', g.waterMin || 0)}${row('Bottle', bottleOf(g))}</div>
-      <p class="wt-note">"Hit water" ticks Full at the goal and 2-min at the smaller amount. You get a "bottle down" note each time you pass another bottle's worth.</p></div></section>`;
+/** From Settings: the goals sheet, or this week's glasses */
+export function openView(view) {
+  if (view === 'goals') return openGoals();
+  const date = today(), g = F.getGoals();
+  sheet.open({ title: 'Water this week', body: `${weekPanel(date, g)}<p class="wt-note">"Hit water" ticks Full at ${fmt(g.waterGoal)} oz and 2-min at ${fmt(g.waterMin || 0)} oz. You get a "bottle down" note each time you pass another ${fmt(bottleOf(g))} oz.</p>` });
 }
 
 function add(oz) {
@@ -116,7 +112,7 @@ function add(oz) {
   celebrate(before, Stats.compute(), added);
 }
 
-export function openMenu() {
+function openGoals() {
   const g = F.getGoals();
   const field = (id, label, v) => `<label class="imp-field"><span class="imp-label">${label}</span><input class="imp-input" id="${id}" type="number" inputmode="numeric" value="${v}"></label>`;
   sheet.open({
@@ -197,11 +193,4 @@ export function bind(root) {
     hold(root, btn, e);
   });
   root.addEventListener('contextmenu', (e) => { if (e.target.closest('[data-hold]')) e.preventDefault(); });
-  root.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-w]');
-    if (!el) return;
-    switch (el.dataset.w) {
-      case 'goals': openMenu(); break;
-    }
-  });
 }

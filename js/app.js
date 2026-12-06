@@ -1,5 +1,7 @@
-// App shell: four pages you swipe between (Food, Water, Money, Journal), each opening on its scene with
-// the details below. The gear opens You (profile + backups). Also: midnight rollover and the service worker.
+// App shell: four pages you swipe between (Food, Water, Money, Journal), each one scene that fills the screen.
+// The gear opens Settings: each page's lists and goals, your name and backups. A page opened from Settings
+// (Saved foods, Accounts, All pages…) comes back to Settings when you tap Back. Also: midnight rollover and the
+// service worker.
 import * as H from './habits.js';
 import * as R from './rewards.js';
 import * as Stats from './stats.js';
@@ -58,11 +60,14 @@ function boot() {
     if (id === 'journal') Journal.render(rootOf(id), refresh, () => {});
     else SCREENS[id].render(rootOf(id), refresh);
   };
-  // A sub-page (a Food form, Money's payday) holds the pager still and hides the dots
+  // A sub-page (a Food form, Money's payday) holds the pager still and hides the dots.
+  // Closing one that Settings opened goes back to Settings.
+  let backTo = null;
   const lock = () => {
     const sub = !!SCREENS[active].inPage?.();
     document.body.classList.toggle('in-sub', sub);
     pager.classList.toggle('is-locked', sub);
+    if (backTo && !sub) { backTo = null; openYou(); }
   };
   // Data changed: redraw the page you're on now, the others when you reach them
   function refresh() {
@@ -107,17 +112,25 @@ function boot() {
   window.addEventListener('resize', () => goTo(active, false));
 
   dots.addEventListener('click', (e) => { const d = e.target.closest('[data-go]'); if (d) goTo(d.dataset.go); });
-  document.addEventListener('click', (e) => {
-    const m = e.target.closest('[data-menu]');
-    if (m && SCREENS[m.dataset.menu]) SCREENS[m.dataset.menu].openMenu();
-  });
   window.addEventListener('hashchange', () => { const t = fromHash(); if (t && t !== active) goTo(t); });
 
-  // You: a sheet over the pages
-  const openYou = () => { Profile.render(ovRoot); ov.hidden = false; requestAnimationFrame(() => ov.classList.add('is-open')); };
-  const closeYou = () => { ov.classList.remove('is-open'); setTimeout(() => { ov.hidden = true; }, 260); };
+  // Settings: a sheet over the pages
+  let closing;
+  function openYou() { clearTimeout(closing); Profile.render(ovRoot); ov.hidden = false; requestAnimationFrame(() => ov.classList.add('is-open')); }
+  const closeYou = () => { ov.classList.remove('is-open'); closing = setTimeout(() => { ov.hidden = true; }, 260); };
   gear.addEventListener('click', openYou);
-  ov.addEventListener('click', (e) => { if (e.target.closest('[data-ov="close"]')) closeYou(); });
+  ov.addEventListener('click', (e) => {
+    if (e.target.closest('[data-ov="close"]')) return closeYou();
+    // A row: "tab:view" opens that view on its page; "tab:view:sheet" opens a sheet over Settings
+    const o = e.target.closest('[data-open]');
+    if (!o) return;
+    const [tab, view, kind] = o.dataset.open.split(':');
+    if (kind === 'sheet') return SCREENS[tab].openView(view);
+    closeYou();
+    if (active !== tab) { setActive(tab); goTo(tab, false); }
+    backTo = tab;
+    SCREENS[tab].openView(view);
+  });
   ov.querySelector('.ov__back').innerHTML = `${icon('prev')}Back`;
 
   for (const id of ORDER) SCREENS[id].bind(rootOf(id));
