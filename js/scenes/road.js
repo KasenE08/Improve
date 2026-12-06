@@ -4,7 +4,7 @@
 import * as store from '../store.js';
 import { esc } from '../ui.js';
 
-const START = 200, LEN = 1000, BIKE_X = 0.31;
+const START = 200, LEN = 1000, BIKE_X = 0.47;
 const SEEN = 'road_seen'; // imp_road_seen: the balance (cents) the road last showed
 
 const svgUrl = (w, h, body) => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}' viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'>${body}</svg>`)}")`;
@@ -67,7 +67,27 @@ const BIKE = `<svg class="rd-bike" viewBox="8 -120 216 124" aria-hidden="true"><
     <path d="M690 250 L742 262" stroke="#141518" stroke-width="10" stroke-linecap="round"/><path d="M736 256 L760 252" stroke="#9aa0a8" stroke-width="4"/>
     <path d="M756 166 L790 160 L802 190 L768 196Z" fill="#141518"/><path d="M786 194 L780 214" stroke="#141518" stroke-width="5"/>
     <text x="676" y="318" font-family="Nunito Sans, sans-serif" font-weight="900" font-size="20" fill="#7a0008" transform="rotate(-8 676 318)">IMPROVE</text>
+    <ellipse cx="604" cy="214" rx="28" ry="8" fill="#9aa0a8" stroke="#5f656b" stroke-width="4"/>
+    %%CONTROLS%%
   </g></g></svg>`;
+
+// The bike's controls (photo coordinates): hold the gas cap to fill up = log a paycheck; twist the throttle
+// (drag down on the right grip) = Sunday check-in. Each has a gold ring and a label; the hit circles are big.
+const GUN = `<g class="rd-gun" transform="translate(604 206) scale(-1.45 1.45)"><g class="rd-gun__in">
+    <path d="M0 0 L34 -58" stroke="#c9ced4" stroke-width="13" stroke-linecap="round"/><path d="M2 -6 L30 -54" stroke="#fff" stroke-width="3" opacity=".6"/>
+    <path d="M26 -52 L104 -96 Q118 -104 126 -90 L134 -76 Q138 -66 128 -60 L56 -22Z" fill="#2f5a3c" stroke="#16281b" stroke-width="4"/>
+    <path d="M118 -80 L170 -10" stroke="#1a1d20" stroke-width="26" stroke-linecap="round"/>
+    <path d="M70 -46 Q96 -14 140 -18" stroke="#8a9099" stroke-width="7" fill="none" stroke-linecap="round"/>
+    <path class="rd-gun__trig" d="M84 -54 Q98 -30 118 -32" stroke="#e8b04a" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M170 -10 Q210 30 260 -40 T330 -260" stroke="#141518" stroke-width="15" fill="none" stroke-linecap="round"/>
+    <circle class="rd-gun__drop" cx="-2" cy="10" r="6" fill="#e8b04a"/></g></g>`;
+const spot = (part, x, y, r) => `<g class="rd-ctl" data-part="${part}">
+    <circle class="rd-ring" cx="${x}" cy="${y}" r="${Math.round(r * 0.6)}"/>
+    <circle class="rd-prog" cx="${x}" cy="${y}" r="${Math.round(r * 0.6)}" transform="rotate(-90 ${x} ${y})" pathLength="100" stroke-dasharray="0 100"/>
+    <circle class="rd-hot" data-part="${part}" cx="${x}" cy="${y}" r="${r}"/></g>`;
+const CONTROLS = GUN + spot('fuel', 600, 190, 125)
+  + spot('throttle', 728, 262, 96);
+const bikeSvg = (controls) => BIKE.replace('%%CONTROLS%%', controls ? CONTROLS : '');
 
 const xOf = (v, target) => START + Math.max(0, Math.min(1, target > 0 ? v / target : 0)) * LEN;
 
@@ -82,7 +102,7 @@ function nice(c) {
  * The scene. `fmt(cents)` formats money. `acts` is the action buttons' HTML.
  * Balance and goal come from Money; the road only draws them.
  */
-export function roadScene({ name, have, target, fmt, acts, sub }) {
+export function roadScene({ name, have, target, fmt, acts, sub, controls = false }) {
   const marks = [0.25, 0.5, 0.75].map((f) => nice(target * f)).filter((c, i, a) => c > 0 && c < target && a.indexOf(c) === i);
   const signs = marks.map((c) => `<div class="rd-sign" style="left:${xOf(c, target)}px"><b>${esc(fmt(c))}</b><i></i></div>`).join('')
     + `<div class="rd-sign rd-sign--goal" style="left:${xOf(target, target) + 60}px"><b>${esc(fmt(target))} · ${esc(name)}</b><i></i></div>`;
@@ -97,11 +117,13 @@ export function roadScene({ name, have, target, fmt, acts, sub }) {
       <div class="rd-gravel"></div><div class="rd-ground"></div>
       ${signs}
     </div>
-    <div class="rd-bikewrap">${BIKE}</div>
+    <div class="rd-bikewrap">${bikeSvg(controls)}</div>
+    ${controls ? '<div class="rd-meter"><b></b><i><u></u></i></div>' : ''}
     <div class="sc-head">
       <div class="sc-kicker">Money · ${esc(name)}</div>
       <div class="sc-big rd-big" data-testid="road-have">${esc(fmt(have))}</div>
       <div class="sc-sub rd-sub">${sub ?? (have >= target ? 'You made it. Go get it.' : `${pct}% there · ${esc(fmt(target - have))} to go`)}</div>
+      ${controls ? '<div class="rd-howto"><span><b>Gas cap</b> hold to log a paycheck</span><span><b>Throttle</b> twist down to check in</span></div>' : ''}
     </div>
     <div class="rd-trip"><div class="rd-trip__bar"><i class="rd-trip__done" style="width:${pct}%"></i>${marks.map((c) => `<b class="rd-trip__tick" style="left:${(c / target) * 100}%"></b>`).join('')}</div>
       <div class="rd-trip__lb"><span>${esc(fmt(0))}</span>${marks.length ? `<span>${esc(fmt(marks[Math.floor(marks.length / 2)]))}</span>` : ''}<span>${esc(fmt(target))}</span></div></div>
@@ -173,7 +195,7 @@ export function mountRoad(root, active) {
       if (!scene.isConnected) { clearInterval(iv); return; }
       if (!scene.closest('.pg')?.classList.contains('is-active') || document.hidden) return;
       tick++;
-      if (scene.querySelector('.rd-bikewrap.is-riding')) { puff(scene, true); puff(scene, true); } else if (tick % 14 === 0) puff(scene, false);
+      if (scene.querySelector('.rd-bikewrap.is-riding') || rev > 0.6) { puff(scene, true); puff(scene, true); } else if (rev > 0.05 ? tick % 3 === 0 : tick % 14 === 0) puff(scene, rev > 0.3);
     }, 70);
     timers.push(iv);
   }
@@ -186,4 +208,55 @@ export function showRoad() {
   const { scene, from, to } = pending;
   pending = null;
   setTimeout(() => ride(scene, from, to), 250);
+}
+
+// ---- The bike's controls ----
+let rev = 0; // 0–1 while the throttle is twisted (more smoke)
+/** Hold the gas cap → onFuel(); drag the right grip down to the redline → onThrottle(). */
+export function bindBike(root, { onFuel, onThrottle }) {
+  const scene = root.querySelector('.sc-money');
+  const wrap = scene?.querySelector('.rd-bikewrap');
+  const meter = scene?.querySelector('.rd-meter');
+  if (!meter) return;
+  const show = (k, label) => {
+    meter.classList.toggle('is-on', k > 0);
+    meter.querySelector('b').textContent = label;
+    meter.querySelector('u').style.width = `${Math.min(100, k * 100)}%`;
+  };
+  for (const hit of scene.querySelectorAll('.rd-hot')) {
+    // iOS: keep the page (and the pager) from scrolling while a finger works the bike
+    hit.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+    hit.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const part = hit.dataset.part;
+      const ctl = hit.closest('.rd-ctl'), prog = ctl.querySelector('.rd-prog');
+      const y0 = e.clientY, t0 = performance.now();
+      let k = 0, raf = 0, over = false;
+      const set = (v) => { k = Math.max(0, Math.min(1, v)); prog.setAttribute('stroke-dasharray', `${k * 100} 100`); };
+      const stop = (fire) => {
+        if (over) return;
+        over = true;
+        cancelAnimationFrame(raf);
+        removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+        wrap.classList.remove('is-fueling', 'is-revving');
+        rev = 0; set(0); show(0, '');
+        if (fire) { navigator.vibrate?.(15); setTimeout(fire, 120); }
+      };
+      const move = (ev) => {
+        if (part !== 'throttle') return;
+        set((ev.clientY - y0) / 110);
+        rev = k;
+        wrap.classList.toggle('is-revving', k > 0.05);
+        show(k, k >= 1 ? 'REDLINE' : 'REV');
+        if (k >= 1) stop(onThrottle);
+      };
+      const up = () => stop(null);
+      if (part === 'fuel') {
+        wrap.classList.add('is-fueling');
+        const loop = (now) => { set((now - t0) / 1100); show(k, k >= 1 ? 'FULL' : 'FUEL'); if (k >= 1) stop(onFuel); else raf = requestAnimationFrame(loop); };
+        raf = requestAnimationFrame(loop);
+      }
+      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    });
+  }
 }
