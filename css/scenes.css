@@ -46,7 +46,11 @@
 .fd-day .imp-icon { width: 18px; height: 18px; }
 .fd-today { margin-left: auto; height: 28px; padding: 0 12px; border-radius: 99px; background: var(--imp-accent); color: var(--imp-on-accent); font: 800 13px var(--imp-font-head); }
 .fd-stage { position: absolute; z-index: 2; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 210px); bottom: calc(env(safe-area-inset-bottom) + 156px); display: grid; place-items: center; container-type: size; }
-.fd-plate { position: relative; width: min(94cqw, 100cqh, 440px); aspect-ratio: 1; transition: transform .2s var(--imp-ease); }
+/* The plate sits right of the hanging scale. Short tables: it stays clear of the scale's column.
+   Taller tables: it's bigger and sits low, so the scale hangs over its top-left corner without touching it. */
+.fd-plate { --P: min(100cqh, 100cqw - 128px, 440px); position: absolute; bottom: 0; width: var(--P); left: max(50cqw, calc(118px + var(--P) / 2)); margin-left: calc(var(--P) / -2);
+  aspect-ratio: 1; transition: transform .2s var(--imp-ease); }
+@container (min-height: 380px) { .fd-plate { --P: min(78cqw, 100cqh - 40px, 440px); left: max(50cqw, calc(70px + var(--P) / 2)); } }
 .fd-dish { position: absolute; inset: 0; width: 100%; height: 100%; display: block; filter: drop-shadow(0 14px 12px rgba(0, 0, 0, .45)); transition: filter .2s, opacity .2s; }
 .fd-plate.is-target { transform: scale(1.04); }
 .fd-plate.is-target .fd-dish { filter: drop-shadow(0 0 22px rgba(232, 176, 74, .8)); }
@@ -60,6 +64,54 @@
 @keyframes fd-land { from { transform: scale(1.7); opacity: 0; } }
 .fd-item.is-lifted { opacity: .2; }
 .fd-hint { position: absolute; inset: 22%; display: grid; place-items: center; text-align: center; border-radius: 50%; border: 2px dashed rgba(90, 66, 44, .3); font: 800 16px var(--imp-font-head); color: rgba(90, 66, 44, .55); }
+/* The hanging scale (weigh-ins), top left of the table */
+.fd-hang { position: absolute; z-index: 3; left: 8px; top: -12px; width: 104px; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
+.fd-hang svg { display: block; width: 104px; height: auto; overflow: visible; filter: drop-shadow(0 8px 6px rgba(0, 0, 0, .4)); }
+.fd-hang:focus-visible { outline: 3px solid var(--imp-text); outline-offset: 2px; border-radius: 12px; }
+.fd-hang__val { font: 800 11px var(--imp-font-display); fill: #3a2408; font-variant-numeric: tabular-nums; }
+.fd-hang__tag { font: 800 9px var(--imp-font-head); fill: #22305e; }
+.fd-hang__needle { transform-origin: 55px 56px; transform-box: view-box; transition: transform .35s cubic-bezier(.2, .9, .3, 1.3); }
+.fd-hang__pan { transition: transform .45s cubic-bezier(.2, .9, .3, 1.5); }
+.fd-hang.is-pulling .fd-hang__pan, .fd-hang.is-pulling .fd-hang__needle { transition: none; }
+.fd-hang.is-pulling { cursor: grabbing; }
+.fd-hang.is-fresh .fd-hang__pan { animation: fd-bob .6s cubic-bezier(.2, .9, .3, 1.4); }
+@keyframes fd-bob { 0% { transform: translateY(14px); } 100% { transform: none; } }
+.fd-hang__hint { position: absolute; left: 50%; top: calc(100% - 4px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  font: 800 11.5px var(--imp-font-head); color: rgba(242, 236, 220, .95); background: rgba(13, 24, 19, .75); border-radius: 99px; padding: 3px 9px; }
+.fd-wread { position: absolute; z-index: 6; left: 120px; top: 6px; padding: 8px 14px; border-radius: 16px; background: rgba(13, 24, 19, .9); text-align: center; white-space: nowrap;
+  opacity: 0; transform: scale(.92); pointer-events: none; transition: opacity .15s, transform .15s; }
+.fd-wread.is-on { opacity: 1; transform: none; }
+.fd-wread b { display: block; font: 800 32px/1.05 var(--imp-font-display); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.fd-wread small { font: 700 12px var(--imp-font-body); color: var(--imp-muted); }
+
+/* Weight graph sheet */
+.wg-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.wg-num { font: 800 46px/1 var(--imp-font-display); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.wg-num small { font: 700 16px var(--imp-font-body); color: var(--imp-muted); margin-left: 4px; letter-spacing: 0; }
+.wg-when { font: 700 13px var(--imp-font-body); color: var(--imp-muted); }
+.wg-delta { margin: 4px 0 0; font: 700 14px/1.35 var(--imp-font-body); color: var(--imp-good); }
+.wg-delta.is-up { color: var(--imp-warn); }
+.wg-rng { display: flex; gap: 6px; margin: 12px 0 6px; }
+.wg-rng button { height: 34px; padding: 0 14px; border-radius: 99px; border: 1px solid rgba(242, 236, 220, .18); font: 800 13px var(--imp-font-head); color: var(--imp-text); }
+.wg-rng button[aria-pressed="true"] { background: var(--imp-accent); color: var(--imp-on-accent); border-color: var(--imp-accent); }
+.wg-fig { position: relative; height: 200px; }
+.wg-fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wg-fig text { font: 700 11px var(--imp-font-body); fill: var(--imp-muted); }
+.wg-grid { stroke: rgba(242, 236, 220, .08); }
+.wg-goal { stroke: #e8b04a; stroke-width: 1.5; stroke-dasharray: 5 5; }
+.wg-area { fill: rgba(94, 234, 212, .1); }
+.wg-line { fill: none; stroke: #5eead4; stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.wg-dot { fill: #5eead4; }
+.wg-last { fill: #e8b04a; stroke: #15261e; stroke-width: 2; }
+.wg-foot, .wg-empty { margin: 8px 0 0; font: 600 13px/1.4 var(--imp-font-body); color: var(--imp-muted); }
+.wl { display: grid; }
+.wl-row { display: flex; align-items: center; border-top: 1px solid var(--imp-line, rgba(0, 0, 0, .1)); }
+.wl-row:first-child { border-top: 0; }
+.wl-main { flex: 1; display: flex; justify-content: space-between; align-items: center; min-height: 46px; padding: 0 4px; font: 700 15px var(--imp-font-body); color: inherit; }
+.wl-main b { font: 800 16px var(--imp-font-display); font-variant-numeric: tabular-nums; }
+.wl-del { width: 44px; height: 44px; display: grid; place-items: center; color: var(--imp-danger); }
+.wl-del .imp-icon { width: 18px; height: 18px; }
+
 .fd-cap { position: absolute; z-index: 3; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 128px); margin: 0; text-align: center; font: 700 13px var(--imp-font-head); color: rgba(242, 236, 220, .82); text-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
 
 /* The shelf: saved meals and foods, scrolls sideways; pull one up onto the plate */
@@ -324,7 +376,7 @@
 .food-emo { flex: none; width: 34px; height: 34px; display: grid; place-items: center; font: 22px/1 var(--imp-font-emoji); border-radius: 50%; background: radial-gradient(circle, #fbfaf7 0 58%, #e7e2d9 59% 63%, #f4f1ec 64%); }
 
 @media (prefers-reduced-motion: reduce) {
-  .fd-item span, .wt-wave, .wt-bub, .wt-drain.is-on .wt-drain__grate, .wt-drain.is-on::after { animation: none; }
+  .fd-hang__needle, .fd-hang__pan, .fd-hang.is-fresh .fd-hang__pan, .fd-item span, .wt-wave, .wt-bub, .wt-drain.is-on .wt-drain__grate, .wt-drain.is-on::after { animation: none; }
   .wt-fill, .wt-mark, .rd-world, .rd-trip__done, .bk-leaf, .bk-stamp, .sc-bar i { transition: none; }
   .is-riding .rd-body, .is-riding .rd-spin, .is-revving .rd-body, .rd-ring, .is-fueling .rd-gun__drop { animation: none; }
 }

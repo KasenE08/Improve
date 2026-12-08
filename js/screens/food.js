@@ -6,6 +6,7 @@ import * as L from '../food/logic.js';
 import * as F from '../food/store.js';
 import * as Auto from '../food/autocheck.js';
 import * as Imp from '../food/import.js';
+import * as W from '../food/weight.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
 import { esc, icon, toast, sheet, pageTop } from '../ui.js';
@@ -136,7 +137,8 @@ function scene() {
       </div>
       <div class="sc-bar${day.cal > g.calGoal * (1 + g.calRange / 100) ? ' is-over' : ''}"><i style="width:${Math.min(100, (day.cal / g.calGoal) * 100)}%"></i></div>
     </div>
-    <div class="fd-stage"><div class="fd-plate${n ? '' : ' is-empty'}" data-plate>${PLATE}<div class="fd-items">${items}</div>${n ? '' : '<span class="fd-hint">Drag food here</span>'}</div></div>
+    <div class="fd-stage">${hangScale()}<div class="fd-plate${n ? '' : ' is-empty'}" data-plate>${PLATE}<div class="fd-items">${items}</div>${n ? '' : '<span class="fd-hint">Drag food here</span>'}</div>
+      <div class="fd-wread" aria-live="polite"><b></b><small></small></div></div>
     <p class="fd-cap">${cap}</p>
     <div class="fd-shelf"><div class="fd-row">
       <button class="fd-tile fd-tile--add" data-f="open-pick"><span class="fd-tile__emo">${icon('plus')}</span><span class="fd-tile__name">More</span><small>Search, new, quick</small></button>
@@ -242,13 +244,161 @@ function takeOff(d) {
   toast(`Removed ${e.name}`, { label: 'Undo', fn: () => { const a = changed(e.date, () => F.restoreEntry(e)); rerender(); a(); } });
   after();
 }
+// ---------- The hanging scale: weigh-ins ----------
+// An old spring scale hangs over the top-left of the table. Pull the pan down (heavier) or push it up (lighter)
+// from your last weight, let go to log it for the shown day. Tap the scale for the graph.
+const lb = W.fmtLb;
+// What the scale starts on for the shown day: that day's weigh-in, else the last one before, else the goal
+const scaleBase = () => F.weightOn(ui.date) ?? W.latestOnOrBefore(F.weighIns(), ui.date)?.lb ?? (F.getWeightGoal() || 170);
+// The dial spans 80 lb around where it started, like a real spring scale's face
+const dialLo = (base) => Math.round(base / 10) * 10 - 40;
+const needle = (w, lo) => -150 + (Math.max(0, Math.min(80, w - lo)) / 80) * 300;
+
+function sparkLine(list, w, h) {
+  const pts = list.slice(-8);
+  if (pts.length < 2) return '';
+  const vs = pts.map((p) => p.lb), lo = Math.min(...vs), hi = Math.max(...vs, lo + 1);
+  return pts.map((p, i) => `${((i / (pts.length - 1)) * w).toFixed(1)},${(h - ((p.lb - lo) / (hi - lo)) * h).toFixed(1)}`).join(' ');
+}
+
+function hangScale() {
+  const base = scaleBase(), lo = dialLo(base);
+  const logged = F.weightOn(ui.date) != null;
+  const line = sparkLine(F.weighIns().filter((x) => x.date <= ui.date), 46, 16);
+  const ticks = Array.from({ length: 11 }, (_, i) => { const r = (-150 + i * 30) * Math.PI / 180;
+    return `<line x1="${(55 + Math.sin(r) * 23).toFixed(1)}" y1="${(56 - Math.cos(r) * 23).toFixed(1)}" x2="${(55 + Math.sin(r) * 28).toFixed(1)}" y2="${(56 - Math.cos(r) * 28).toFixed(1)}" stroke="#5f656b" stroke-width="${i % 5 ? 1.5 : 2.5}"/>`; }).join('');
+  const fresh = ui.wFresh; ui.wFresh = false;
+  return `<div class="fd-hang${fresh ? ' is-fresh' : ''}" role="button" tabindex="0" data-lo="${lo}" data-base="${base}"
+      aria-label="Weight ${logged ? lb(base) + ' pounds logged' : 'not logged'}. Pull the pan down or up to weigh in. Tap for the graph.">
+    <svg viewBox="0 0 110 160" aria-hidden="true">
+      <line x1="55" y1="-80" x2="55" y2="14" stroke="#8a9099" stroke-width="3"/><circle cx="55" cy="16" r="5" fill="none" stroke="#8a9099" stroke-width="3"/>
+      <circle cx="55" cy="56" r="36" fill="#d9b45a"/><circle cx="55" cy="56" r="36" fill="none" stroke="#a7832f" stroke-width="2"/><circle cx="55" cy="56" r="30" fill="#fbf8ef"/>
+      ${ticks}
+      <text class="fd-hang__val" x="55" y="78" text-anchor="middle">${lb(base)}</text>
+      <g class="fd-hang__needle" style="transform:rotate(${needle(base, lo).toFixed(1)}deg)"><line x1="55" y1="56" x2="55" y2="31" stroke="#d72631" stroke-width="2.5" stroke-linecap="round"/></g><circle cx="55" cy="56" r="3" fill="#3a2408"/>
+      <g class="fd-hang__pan"><line x1="55" y1="92" x2="55" y2="120" stroke="#8a9099" stroke-width="3"/><path d="M26 120 H84 L75 138 H35Z" fill="#c9ced4" stroke="#8a9099" stroke-width="2"/><path d="M30 122 H80" stroke="#eef1f4" stroke-width="2" stroke-linecap="round"/></g>
+      <g transform="translate(66 92) rotate(8)"><path d="M0 0 H50 V26 H0Z" fill="#efe5cc" stroke="#b9a77a"/><circle cx="6" cy="6" r="2" fill="#b9a77a"/>
+        ${line ? `<polyline points="${line}" transform="translate(2 6)" fill="none" stroke="#22305e" stroke-width="1.6" stroke-linejoin="round"/>` : '<text x="27" y="18" text-anchor="middle" class="fd-hang__tag">Graph</text>'}</g>
+    </svg>
+    ${logged ? '' : '<span class="fd-hang__hint">Pull to weigh in</span>'}</div>`;
+}
+
+let weigh = null;
+function startWeigh(ev, el) {
+  ev.preventDefault();
+  el.setPointerCapture?.(ev.pointerId);
+  const base = Number(el.dataset.base);
+  weigh = { el, pid: ev.pointerId, y0: ev.clientY, x0: ev.clientX, base, lo: Number(el.dataset.lo), w: base, far: 0, t: performance.now() };
+}
+function moveWeigh(ev) {
+  const g = weigh;
+  if (!g || ev.pointerId !== g.pid) return;
+  const dy = ev.clientY - g.y0;
+  g.far = Math.max(g.far, Math.hypot(ev.clientX - g.x0, dy));
+  if (g.far < 8) return;
+  const w = W.pullToLb(g.base, dy);
+  g.el.classList.add('is-pulling');
+  g.el.querySelector('.fd-hang__pan').style.transform = `translateY(${Math.max(-10, Math.min(40, dy * 0.35)).toFixed(1)}px)`;
+  g.el.querySelector('.fd-hang__needle').style.transform = `rotate(${needle(w, g.lo).toFixed(1)}deg)`;
+  g.el.querySelector('.fd-hang__val').textContent = lb(w);
+  const r = ctx.root.querySelector('.fd-wread');
+  r.querySelector('b').textContent = `${lb(w)} lb`;
+  r.querySelector('small').textContent = w === g.base ? 'down: heavier · up: lighter' : 'let go to log';
+  r.classList.add('is-on');
+  if (w !== g.w) navigator.vibrate?.(4);
+  g.w = w;
+}
+function endWeigh(ev, cancel = false) {
+  const g = weigh;
+  if (!g || ev.pointerId !== g.pid) return;
+  weigh = null;
+  ctx.root.querySelector('.fd-wread')?.classList.remove('is-on');
+  if (g.far < 8) { if (!cancel) { quiet(); openWeightGraph(); } return; }
+  if (cancel) { rerender(); return; }
+  logWeight(ui.date, g.w);
+}
+function logWeight(date, w) {
+  const before = F.weightOn(date);
+  F.setWeight(date, w);
+  ui.wFresh = true;
+  rerender();
+  const ch = W.changeOver(F.weighIns(), date, 28, L.addDays);
+  toast(`Weighed in ${lb(w)} lb${ch == null ? '' : ` · ${ch <= 0 ? '▼' : '▲'} ${lb(Math.abs(ch))} in 4 weeks`}`,
+    { label: 'Undo', fn: () => { F.setWeight(date, before ?? null); rerender(); } });
+}
+
+// The graph: a sheet over the table (or over Settings)
+const RANGES = [[28, '4 weeks'], [56, '8 weeks'], [0, 'All']];
+function openWeightGraph(range = 56) {
+  sheet.open({ title: 'Weight', body: weightGraphBody(range), onMount: (b) => {
+    drawWeightGraph(b, range);
+    b.onclick = (e) => { const r = e.target.closest('[data-wr]'); if (r) { const v = Number(r.dataset.wr); b.innerHTML = weightGraphBody(v); drawWeightGraph(b, v); } };
+  } });
+}
+const inRange = (range) => { const all = F.weighIns(); return range ? all.filter((x) => x.date >= L.addDays(today(), -range)) : all; };
+function weightGraphBody(range) {
+  const all = F.weighIns();
+  if (!all.length) return '<p class="wg-empty">No weigh-ins yet. Pull the pan on the hanging scale (top left of the Food table) to log your first.</p>';
+  const last = all[all.length - 1], goal = F.getWeightGoal();
+  const ch = W.changeOver(all, today(), 28, L.addDays);
+  const pts = inRange(range);
+  const bits = [ch == null ? '' : `${ch <= 0 ? '▼' : '▲'} ${lb(Math.abs(ch))} lb in 4 weeks`, goal ? (Math.abs(last.lb - goal) < 0.05 ? 'at your goal' : `${lb(Math.abs(last.lb - goal))} ${last.lb > goal ? 'above' : 'below'} your ${lb(goal)} goal`) : ''].filter(Boolean);
+  return `<div class="wg-top"><div class="wg-num">${lb(last.lb)}<small>lb</small></div><span class="wg-when">${last.date === today() ? 'Today' : shortDate(last.date)}</span></div>
+    ${bits.length ? `<p class="wg-delta${ch != null && ch > 0 ? ' is-up' : ''}">${bits.join(' · ')}</p>` : ''}
+    <div class="wg-rng">${RANGES.map(([v, l]) => `<button data-wr="${v}" aria-pressed="${v === range}">${l}</button>`).join('')}</div>
+    <div class="wg-fig">${pts.length ? '' : '<p class="wg-empty">No weigh-ins in this range.</p>'}</div>
+    <p class="wg-foot">${plural(pts.length, 'weigh-in')}${goal ? ' · dashed line is your goal' : ''}. Edit them and set a goal in Settings → Food → Weight.</p>`;
+}
+function drawWeightGraph(b, range) {
+  const fig = b.querySelector('.wg-fig'), pts = inRange(range);
+  if (!fig || !pts.length) return;
+  const goal = F.getWeightGoal();
+  const Wd = fig.clientWidth || 320, Ht = fig.clientHeight || 190, L0 = 36, R0 = 12, T0 = 12, B0 = 22;
+  const vs = pts.map((p) => p.lb), lo = Math.floor(Math.min(...vs, goal || Infinity) - 1), hi = Math.ceil(Math.max(...vs, goal || -Infinity) + 1);
+  const day = (iso) => L.fromISODate(iso).getTime();
+  const t0 = day(range ? L.addDays(today(), -range) : pts[0].date), t1 = Math.max(day(today()), t0 + 864e5);
+  const x = (iso) => L0 + ((day(iso) - t0) / (t1 - t0)) * (Wd - L0 - R0), y = (v) => T0 + (1 - (v - lo) / (hi - lo)) * (Ht - T0 - B0);
+  const span = hi - lo, step = span > 40 ? 10 : span > 16 ? 5 : span > 8 ? 2 : 1;
+  let ticks = '';
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) ticks += `<line x1="${L0}" x2="${Wd - R0}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}" class="wg-grid"/><text x="${L0 - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${v}</text>`;
+  const line = pts.map((p) => `${x(p.date).toFixed(1)},${y(p.lb).toFixed(1)}`).join(' ');
+  const lastP = pts[pts.length - 1];
+  const lab = (iso) => L.fromISODate(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  fig.innerHTML = `<svg viewBox="0 0 ${Wd} ${Ht}" role="img" aria-label="Weight over time, ${plural(pts.length, 'weigh-in')}">${ticks}
+    ${goal ? `<line x1="${L0}" x2="${Wd - R0}" y1="${y(goal).toFixed(1)}" y2="${y(goal).toFixed(1)}" class="wg-goal"/>` : ''}
+    ${pts.length > 1 ? `<polygon points="${x(pts[0].date).toFixed(1)},${Ht - B0} ${line} ${x(lastP.date).toFixed(1)},${Ht - B0}" class="wg-area"/><polyline points="${line}" class="wg-line"/>` : ''}
+    ${pts.map((p) => `<circle cx="${x(p.date).toFixed(1)}" cy="${y(p.lb).toFixed(1)}" r="${p === lastP ? 5 : 2.5}" class="${p === lastP ? 'wg-last' : 'wg-dot'}"/>`).join('')}
+    <text x="${L0}" y="${Ht - 5}">${lab(range ? L.addDays(today(), -range) : pts[0].date)}</text><text x="${Wd - R0}" y="${Ht - 5}" text-anchor="end">Today</text></svg>`;
+}
+
+// Settings → Food → Weight: the goal, add or fix a weigh-in, and every weigh-in
+function renderWeight(p) {
+  const all = F.weighIns().reverse(), goal = F.getWeightGoal();
+  const ed = p.wDate || today();
+  return `${box('Weight', `<div class="food-stack">
+      <button class="imp-btn imp-btn--secondary imp-btn--block" data-f="w-graph">${icon('scale')} See the graph</button>
+      <div class="imp-field-row">${field('w-goal', 'Goal weight', goal || '', 'lb', 'decimal')}</div>
+      <button class="imp-btn imp-btn--primary imp-btn--block" data-f="w-goal-save">Save goal</button>
+      <p class="food-note">Leave it empty for no goal. The goal shows as a dashed line on the graph.</p></div>`)}
+    ${box(p.wDate ? 'Change a weigh-in' : 'Add a weigh-in', `<div class="food-stack">
+      <div class="imp-field-row"><label class="imp-field"><span class="imp-label">Day</span><input class="imp-input" type="date" id="w-date" max="${today()}" value="${ed}"></label>
+        ${field('w-lb', 'Weight', F.weightOn(ed) ?? '', 'lb', 'decimal')}</div>
+      <p class="food-err" id="w-err"></p>
+      <button class="imp-btn imp-btn--primary imp-btn--block" data-f="w-save">Save weigh-in</button></div>`)}
+    ${box('Every weigh-in', all.length ? `<div class="wl">${all.map((w) => `<div class="wl-row"><button class="wl-main" data-f="w-edit" data-date="${w.date}"><span>${esc(longDate(w.date))}</span><b>${lb(w.lb)} lb</b></button>
+        <button class="wl-del" data-f="w-del" data-date="${w.date}" aria-label="Delete ${esc(longDate(w.date))}">${icon('trash')}</button></div>`).join('')}</div>`
+      : '<p class="food-note">None yet. Pull the hanging scale on the Food table, or add one above.</p>', plural(all.length, 'weigh-in'))}`;
+}
+
 const PAGES = {
   pick: renderPick, log: renderLog, quick: renderQuick, 'food-form': renderFoodForm, 'meal-form': renderMealForm, repeat: renderRepeat, 'import-confirm': renderImportConfirm,
   foods: () => nav('Saved foods') + renderFoods(), meals: () => nav('Saved meals') + renderMeals(), goals: () => nav('Goals') + renderGoals(),
+  weight: (p) => nav('Weight') + renderWeight(p),
 };
 
 /** From Settings: Saved foods, Saved meals or Goals as a page on the Food tab (Back returns to Settings). */
 export function openView(view) {
+  if (view === 'weight-graph') return openWeightGraph();
   ui.stack = [{ view }];
   rerender();
   pageTop(ctx.root);
@@ -547,6 +697,35 @@ export function bind(root) {
         break;
       }
       case 'go-today': selectDate(today()); rerender(); break;
+      case 'w-graph': openWeightGraph(); break;
+      case 'w-edit': p.wDate = el.dataset.date; rerender(); pageTop(ctx.root); break;
+      case 'w-del': {
+        const date = el.dataset.date, was = F.weightOn(date);
+        F.setWeight(date, null);
+        if (p.wDate === date) p.wDate = null;
+        rerender();
+        toast(`Removed ${longDate(date)}`, { label: 'Undo', fn: () => { F.setWeight(date, was); rerender(); } });
+        break;
+      }
+      case 'w-save': {
+        const date = document.getElementById('w-date').value, v = num('w-lb');
+        const err = document.getElementById('w-err');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > today()) { err.textContent = 'Pick a day, today or earlier.'; break; }
+        if (!(v >= W.MIN_LB && v <= W.MAX_LB)) { err.textContent = `Enter a weight from ${W.MIN_LB} to ${W.MAX_LB} lb.`; break; }
+        F.setWeight(date, W.clampLb(v));
+        p.wDate = null;
+        rerender();
+        toast(`Saved ${lb(v)} lb · ${longDate(date)}`);
+        break;
+      }
+      case 'w-goal-save': {
+        const raw = document.getElementById('w-goal').value.trim(), v = raw ? num('w-goal') : 0;
+        if (raw && !(v >= W.MIN_LB && v <= W.MAX_LB)) { toast(`Enter a goal from ${W.MIN_LB} to ${W.MAX_LB} lb`); break; }
+        F.setWeightGoal(v);
+        rerender();
+        toast(v ? `Goal: ${lb(v)} lb` : 'No weight goal');
+        break;
+      }
       case 'emoji': {
         const pg = p;
         pickEmoji(pg.emoji ?? el.querySelector('span')?.textContent).then((e) => {
@@ -740,7 +919,9 @@ export function bind(root) {
 
   // The plate and the shelf: drag food on and off
   root.addEventListener('pointerdown', (ev) => {
-    if (!mine() || ev.button > 0 || drag) return;
+    if (!mine() || ev.button > 0 || drag || weigh) return;
+    const hang = ev.target.closest('.fd-hang');
+    if (hang) return startWeigh(ev, hang);
     const tile = ev.target.closest('.fd-tile[data-food], .fd-tile[data-meal]');
     const item = ev.target.closest('.fd-item');
     if (!tile && !item) return;
@@ -749,10 +930,12 @@ export function bind(root) {
   });
   // iOS: once something is lifted, the finger moves it, not the page
   root.addEventListener('touchmove', (ev) => { if (drag?.on) ev.preventDefault(); }, { passive: false });
-  root.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.fd-tile, .fd-item')) ev.preventDefault(); });
-  window.addEventListener('pointermove', moveDrag, { passive: false });
-  window.addEventListener('pointerup', (ev) => { if (drag && !drag.on) quiet(); endDrag(ev); });
-  window.addEventListener('pointercancel', (ev) => endDrag(ev, true));
+  root.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.fd-tile, .fd-item, .fd-hang')) ev.preventDefault(); });
+  window.addEventListener('pointermove', (ev) => { moveWeigh(ev); moveDrag(ev); }, { passive: false });
+  window.addEventListener('pointerup', (ev) => { endWeigh(ev); if (drag && !drag.on) quiet(); endDrag(ev); });
+  window.addEventListener('pointercancel', (ev) => { endWeigh(ev, true); endDrag(ev, true); });
+  // Keyboard: Enter on the scale opens the graph
+  root.addEventListener('keydown', (ev) => { if (mine() && (ev.key === 'Enter' || ev.key === ' ') && ev.target.closest?.('.fd-hang')) { ev.preventDefault(); openWeightGraph(); } });
 }
 
 // A tap that opens a page: the click that follows must not land on the new page
