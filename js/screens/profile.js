@@ -29,7 +29,7 @@ function pageGroups() {
   const jw = J.getJournal().settings;
   return group('Food', open('food:foods', 'food', 'Saved foods', plural(fs.foods.length, 'food'))
       + open('food:meals', 'bag', 'Saved meals', plural(fs.savedMeals.length, 'meal'))
-      + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein · fast food ${g.fastFoodMax || 2} a week`))
+      + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein`))
     + group('Water', open('water:goals:sheet', 'star', 'Goals', `${fmt(g.waterGoal)} oz · 2-min ${fmt(g.waterMin || 0)} oz`)
       + open('water:week:sheet', 'calendar', 'This week', 'Every day\'s glass'))
     + group('Money', open('money:goal:sheet', 'star', 'Savings goal', `${goal.name} · ${cur(goal.target)}`)

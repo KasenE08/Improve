@@ -24,16 +24,6 @@ eq(JSON.parse(mem.imp_food).fastFood, { '2026-11-23': 1, '2026-11-25': 2 }, 'fas
 eq(retireHabits(), false, 'runs only once');
 eq(R.sync(new Date(2026, 10, 25, 20)).length, 0, 'nothing to celebrate (no Perfect Days, no streaks)');
 
-// Food tab: fast food this week
-const F = await import(J('food/store.js'));
-F.reload();
-eq(F.fastFoodWeek('2026-11-26'), 3, 'this week (Mon Nov 23–Sun 29): 3 meals');
-F.addFastFood('2026-11-27', 1);
-eq([F.fastFoodOn('2026-11-27'), F.fastFoodWeek('2026-11-29')], [1, 4], 'log one more on Fri');
-F.removeFastFood('2026-11-28');
-eq([F.fastFoodOn('2026-11-27'), F.fastFoodWeek('2026-11-29')], [0, 3], 'remove takes the latest one this week');
-eq(F.fastFoodWeek('2026-11-30'), 0, 'next week starts at 0');
-eq(F.getGoals().fastFoodMax, 2, 'max 2 a week');
 
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exitCode = fails ? 1 : 0;
