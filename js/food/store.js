@@ -21,6 +21,8 @@ const empty = () => ({
   entries: [],    // { id, kind: 'food'|'quick', name, date, meal, cal, protein, … }
   savedMeals: [], // { id, name, category, items }
   water: {},      // { 'YYYY-MM-DD': oz } per food day
+  weights: {},    // { 'YYYY-MM-DD': lb } per food day (the hanging scale)
+  weightGoal: 0,  // lb; 0 = no goal
 });
 
 let state = load();
@@ -122,6 +124,22 @@ export function addWater(date, oz) {
   return v;
 }
 
+// ---------- Weigh-ins (lb per food day) ----------
+/** Every weigh-in, oldest first: [{ date, lb }] */
+export const weighIns = () => Object.entries(state.weights || {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, lb]) => ({ date, lb }));
+export const weightOn = (date) => state.weights?.[date];
+/** Set (or with lb = null, remove) the weigh-in for a food day */
+export function setWeight(date, lb) {
+  state.weights ||= {};
+  if (lb == null) delete state.weights[date]; else state.weights[date] = Math.round(lb * 10) / 10;
+  save();
+}
+export const getWeightGoal = () => state.weightGoal || 0;
+export function setWeightGoal(lb) {
+  state.weightGoal = lb > 0 ? Math.round(lb * 10) / 10 : 0;
+  save();
+}
+
 // ---------- Saved meals ----------
 export const getMeal = (id) => state.savedMeals.find((m) => m.id === id);
 
@@ -156,7 +174,9 @@ export function importFromCalorieTracker(data) {
     foods: structuredClone(data.foods),
     entries: structuredClone(data.entries),
     savedMeals: structuredClone(data.savedMeals),
-    water: state.water || {}, // the old app didn't track water: keep Improve's
+    water: state.water || {}, // the old app didn't track water or weight: keep Improve's
+    weights: state.weights || {},
+    weightGoal: state.weightGoal || 0,
     settings: { ...keep, calGoal: data.settings.calGoal || keep.calGoal },
   };
   save();

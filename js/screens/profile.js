@@ -16,6 +16,12 @@ import * as J from '../journal/store.js';
 const fmt = (n) => Math.floor(n).toLocaleString('en-US');
 const plural = (n, w) => `${fmt(n)} ${w}${n === 1 ? '' : 's'}`;
 
+function weightSub() {
+  const all = F.weighIns(), goal = F.getWeightGoal();
+  if (!all.length) return goal ? `Goal ${goal} lb · no weigh-ins yet` : 'Weigh-ins, goal and graph';
+  return `${all[all.length - 1].lb.toFixed(1)} lb${goal ? ` · goal ${goal} lb` : ''} · ${plural(all.length, 'weigh-in')}`;
+}
+
 // One settings group per page
 function pageGroups() {
   const open = (to, ic, title, sub) => `<button class="g-row" data-open="${to}"><span class="g-icon">${icon(ic)}</span><span class="g-main"><span class="g-title">${title}</span>${sub ? `<span class="g-sub">${esc(sub)}</span>` : ''}</span>${icon('next', 'prof-go')}</button>`;
@@ -29,7 +35,8 @@ function pageGroups() {
   const jw = J.getJournal().settings;
   return group('Food', open('food:foods', 'food', 'Saved foods', plural(fs.foods.length, 'food'))
       + open('food:meals', 'bag', 'Saved meals', plural(fs.savedMeals.length, 'meal'))
-      + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein`))
+      + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein`)
+      + open('food:weight', 'scale', 'Weight', weightSub()))
     + group('Water', open('water:goals:sheet', 'star', 'Goals', `${fmt(g.waterGoal)} oz · 2-min ${fmt(g.waterMin || 0)} oz`)
       + open('water:week:sheet', 'calendar', 'This week', 'Every day\'s glass'))
     + group('Money', open('money:goal:sheet', 'star', 'Savings goal', `${goal.name} · ${cur(goal.target)}`)
