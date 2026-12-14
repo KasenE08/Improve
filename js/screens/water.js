@@ -27,9 +27,7 @@ export const inPage = () => false;
 export const bottleOf = (g) => g.waterBottle || 40;
 
 function status(oz, g) {
-  const min = g.waterMin || 0;
   if (oz >= g.waterGoal) return { lv: 2, text: 'Goal done' };
-  if (min && oz >= min) return { lv: 1, text: `2-min done · ${fmt(g.waterGoal - oz)} oz to Full` };
   return { lv: 0, text: `${fmt(g.waterGoal - oz)} oz to go` };
 }
 
@@ -39,7 +37,6 @@ export function render(root, refresh) {
   if (shownDay !== date) { shown = null; shownDay = date; }
   const g = F.getGoals();
   const oz = F.waterFor(date);
-  const min = g.waterMin || 0;
   const top = Math.max(g.waterGoal * 1.12, oz * 1.04); // the glass, in oz: a little headroom above the goal
   const lvl = (v) => Math.min(100, (v / top) * 100) * 0.7; // the glass is the lower 70% of the screen; the numbers sit above it
   const st = status(oz, g);
@@ -58,7 +55,7 @@ export function render(root, refresh) {
         <svg class="wt-wave" viewBox="0 0 800 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20 Q100 40 200 20 T400 20 T600 20 T800 20 V40 H0Z"/></svg>
         <div class="wt-bubs">${bubbles}</div>
       </div>
-      ${min ? mark(min, `2-min · ${fmt(min)}`, 'wt-mark--min') : ''}${mark(g.waterGoal, `Goal · ${fmt(g.waterGoal)}`, 'wt-mark--goal')}
+      ${mark(g.waterGoal, `Goal · ${fmt(g.waterGoal)}`, 'wt-mark--goal')}
       <div class="sc-head">
         <div class="sc-kicker">Water · ${d}</div>
         <div class="sc-big wt-big"><span data-testid="water-oz">${fmt(oz)}</span><span class="wt-delta"></span></div>
@@ -82,7 +79,7 @@ function weekPanel(date, g) {
   const glasses = days.map((k) => {
     const oz = F.waterFor(k);
     const p = Math.min(100, (oz / g.waterGoal) * 100);
-    const lv = oz >= g.waterGoal ? ' is-full' : g.waterMin && oz >= g.waterMin ? ' is-min' : '';
+    const lv = oz >= g.waterGoal ? ' is-full' : '';
     const dd = L.fromISODate(k);
     return `<div class="wt-glass${k === date ? ' is-today' : ''}${k > date ? ' is-future' : ''}${lv}">
       <span class="wt-glass__cup"><i style="height:${p}%"></i></span>
@@ -96,7 +93,7 @@ function weekPanel(date, g) {
 export function openView(view) {
   if (view === 'goals') return openGoals();
   const date = today(), g = F.getGoals();
-  sheet.open({ title: 'Water this week', body: `${weekPanel(date, g)}<p class="wt-note">"Hit water" ticks Full at ${fmt(g.waterGoal)} oz and 2-min at ${fmt(g.waterMin || 0)} oz. You get a "bottle down" note each time you pass another ${fmt(bottleOf(g))} oz.</p>` });
+  sheet.open({ title: 'Water this week', body: `${weekPanel(date, g)}<p class="wt-note">You get a "bottle down" note each time you pass another ${fmt(bottleOf(g))} oz.</p>` });
 }
 
 function add(oz) {
@@ -116,19 +113,18 @@ function openGoals() {
   const g = F.getGoals();
   const field = (id, label, v) => `<label class="imp-field"><span class="imp-label">${label}</span><input class="imp-input" id="${id}" type="number" inputmode="numeric" value="${v}"></label>`;
   sheet.open({
-    title: 'Water goals',
-    body: `<div class="imp-field-row">${field('wg-full', 'Goal (Full), oz', g.waterGoal)}${field('wg-min', '2-min, oz', g.waterMin || 0)}</div>
-      ${field('wg-bottle', 'Bottle size, oz', bottleOf(g))}
+    title: 'Water goal',
+    body: `<div class="imp-field-row">${field('wg-full', 'Goal, oz a day', g.waterGoal)}${field('wg-bottle', 'Bottle size, oz', bottleOf(g))}</div>
+      <p class="wt-note">The Water habit's 2-min amount is in Settings → Habits.</p>
       <p class="food-err" id="wg-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" id="wg-save">Save</button>`,
     onMount(b) {
       b.onclick = (e) => {
         if (!e.target.closest('#wg-save')) return;
         const n = (id) => Number(b.querySelector(id).value);
-        const full = n('#wg-full'), min = n('#wg-min'), bottle = n('#wg-bottle');
+        const full = n('#wg-full'), bottle = n('#wg-bottle'), min = Math.min(g.waterMin || 0, full);
         const err = b.querySelector('#wg-err');
         if (!(full > 0 && full <= 400)) { err.textContent = 'Enter a goal from 1 to 400 oz.'; return; }
-        if (!(min >= 0 && min <= full)) { err.textContent = 'The 2-min amount must be 0 up to the goal.'; return; }
         if (!(bottle > 0 && bottle <= 200)) { err.textContent = 'Enter a bottle size from 1 to 200 oz.'; return; }
         const before = Stats.compute();
         F.saveGoals({ waterGoal: Math.round(full), waterMin: Math.round(min), waterBottle: Math.round(bottle * 10) / 10 });

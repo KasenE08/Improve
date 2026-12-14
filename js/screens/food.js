@@ -132,7 +132,7 @@ function scene() {
             <rect x="12" y="2" width="28" height="10" rx="3" fill="#2f5a3c"/><path d="M6 12 H46 V22 H6Z" fill="#22452d"/>
             <path d="M8 22 H44 L41 84 H11Z" fill="rgba(255,255,255,.14)" stroke="rgba(255,255,255,.55)" stroke-width="2"/>
             <rect x="0" y="${84 - p * 62}" width="52" height="${p * 62}" fill="#f5efe6" clip-path="url(#sc-cup)" class="sc-shaker__fill"/>
-            <line x1="6" x2="46" y1="${84 - (g.proteinMin / g.proteinGoal) * 62}" y2="${84 - (g.proteinMin / g.proteinGoal) * 62}" stroke="#e8b04a" stroke-width="1.5" stroke-dasharray="3 3"/></svg>
+</svg>
           <span>${fmt(day.protein)}<small>/${fmt(g.proteinGoal)} g</small></span></div>
       </div>
       <div class="sc-bar${day.cal > g.calGoal * (1 + g.calRange / 100) ? ' is-over' : ''}"><i style="width:${Math.min(100, (day.cal / g.calGoal) * 100)}%"></i></div>
@@ -484,13 +484,10 @@ const field = (id, label, value, unit, mode = 'numeric', cls = '') =>
 function renderGoals() {
   const g = F.getGoals();
   return `${box('Daily goals', `<div class="food-stack">
-      <div class="imp-field-row">${field('g-cal', 'Calorie goal', g.calGoal, 'cal', 'numeric', 'food-c')}${field('g-range', 'Full range ±', g.calRange, '%')}</div>
-      <div class="imp-field-row">${field('g-calmax', '2-min: up to', g.calMax || 0, 'cal', 'numeric', 'food-c')}</div>
-      <div class="imp-field-row">${field('g-pro', 'Protein (Full)', g.proteinGoal, 'g', 'numeric', 'food-p')}${field('g-min', 'Protein (2-min)', g.proteinMin, 'g')}</div>
-      <div class="imp-field-row">${field('g-water', 'Water (Full)', g.waterGoal, 'oz', 'numeric', 'food-w')}${field('g-wmin', 'Water (2-min)', g.waterMin || 0, 'oz')}</div>
+      <div class="imp-field-row">${field('g-cal', 'Calorie goal', g.calGoal, 'cal', 'numeric', 'food-c')}${field('g-pro', 'Protein goal', g.proteinGoal, 'g', 'numeric', 'food-p')}</div>
       <p class="food-err" id="g-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" data-f="save-goals">Save goals</button>
-      <p class="food-note">Your calories, protein and water habits tick themselves as you log: Full at the goal (calories within the range), 2-min at the smaller number (calories from the bottom of the range up to the 2-min number).</p></div>`)}
+      <p class="food-note">The Calories and Protein habits tick themselves as you log. Their Full range and 2-min amounts are in Settings → Habits.</p></div>`)}
     ${box('Copy from Calorie Tracker', `<div class="food-stack">
       <p class="food-note">One-time copy of your old app's foods, meals and log. The old app is only read, never changed.</p>
       <p class="food-note">On iPhone: open Calorie Tracker → Settings → Export backup → Save to Files. Then pick that file here.</p>
@@ -828,16 +825,13 @@ export function bind(root) {
         break;
 
       case 'save-goals': {
-        const calGoal = num('g-cal'), calRange = num('g-range'), proteinGoal = num('g-pro'), proteinMin = num('g-min'), waterGoal = num('g-water'), calMax = num('g-calmax'), waterMin = num('g-wmin');
+        const calGoal = num('g-cal'), proteinGoal = num('g-pro');
         const err = document.getElementById('g-err');
         if (!(calGoal > 0)) { err.textContent = 'Enter a calorie goal above 0.'; break; }
-        if (!(calRange >= 0 && calRange <= 50)) { err.textContent = 'Hit range must be 0–50 %.'; break; }
         if (!(proteinGoal > 0)) { err.textContent = 'Enter a protein goal above 0.'; break; }
-        if (!(proteinMin > 0)) { err.textContent = 'Enter a protein minimum above 0.'; break; }
-        if (!(waterGoal > 0 && waterGoal <= 400)) { err.textContent = 'Enter a water goal from 1 to 400 oz.'; break; }
-        if (!(calMax >= 0) || !(waterMin >= 0)) { err.textContent = 'The 2-min numbers must be 0 or more.'; break; }
-        // New goals apply from today's food day on; past days keep their result.
-        const after = changed(today(), () => F.saveGoals({ calGoal: Math.round(calGoal), calRange, proteinGoal: Math.round(proteinGoal), proteinMin: Math.round(proteinMin), waterGoal: Math.round(waterGoal), calMax: Math.round(calMax), waterMin: Math.round(waterMin) }));
+        // New goals apply from today's food day on; past days keep their result. 2-min amounts can't pass the goal.
+        const g0 = F.getGoals();
+        const after = changed(today(), () => F.saveGoals({ calGoal: Math.round(calGoal), proteinGoal: Math.round(proteinGoal), proteinMin: Math.min(g0.proteinMin || 0, Math.round(proteinGoal)) }));
         rerender();
         toast('Goals saved');
         after();
