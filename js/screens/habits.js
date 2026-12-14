@@ -1,7 +1,9 @@
 // Habits tab: a paper stamp card. One row per habit with the last six days as circles and today's circle
 // at the end. Tap a habit: today gets a gold stamp (Full). Hold it: a sage "2" stamp (the 2-min version).
 // Tap a done one to clear it (with Undo). Calories, Protein, Water and Journal tick themselves from their tabs.
-// Daily only. Each habit has one streak: days in a row done, Full or 2-min.
+// Each habit runs every day or on the days of the week you pick; on an off day its row is greyed ("Off today"),
+// doesn't count in the header and never breaks the streak (tick it anyway and it counts).
+// Each habit has one streak: its days in a row done, Full or 2-min.
 // Your habits (add, rename, reorder, remove, 2-min versions) are in Settings → Habits.
 import * as H from '../habits.js';
 import * as R from '../rewards.js';
@@ -18,6 +20,17 @@ import { esc, icon, toast, sheet, confirmBox, pageTop } from '../ui.js';
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
 const FLAME = '<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M12 1c2 5 8 8 8 16a8 8 0 0 1-16 0c0-4 2-6 4-8 0 3 1 5 3 5-1-5 0-9 1-13z" fill="currentColor"/></svg>';
 const HOLD_MS = 420;
+const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const everyDay = (h) => !Array.isArray(h.weekdays) || !h.weekdays.length || h.weekdays.length === 7;
+/** "Mon Wed Fri", "Weekdays", "Weekends" or "Every day" */
+export function daysText(h) {
+  if (everyDay(h)) return 'Every day';
+  const w = [...h.weekdays].sort();
+  if (w.join() === '1,2,3,4,5') return 'Weekdays';
+  if (w.join() === '0,6') return 'Weekends';
+  return [1, 2, 3, 4, 5, 6, 0].filter((d) => w.includes(d)).map((d) => DOW3[d]).join(' ');
+}
 
 const ui = { page: null, fresh: null };
 let ctx; // { root, refresh }
@@ -57,22 +70,26 @@ export function render(root, refresh) {
   const day = dayKey(appNow());
   const habits = H.getHabits();
   const rc = R.makeCtx();
-  const rows = habits.map((h) => ({ h, lv: H.levelOn(h, day, rc.log), st: R.streak(h, appNow(), null, rc) }));
-  const full = rows.filter((r) => r.lv === H.FULL).length, min = rows.filter((r) => r.lv === H.MIN).length, n = rows.length;
+  const rows = habits.map((h) => ({ h, lv: H.levelOn(h, day, rc.log), st: R.streak(h, appNow(), null, rc), off: R.isOffDay(h, day) }));
+  // An off day doesn't count, unless you did it anyway
+  const counted = rows.filter((r) => !r.off || r.lv);
+  const full = counted.filter((r) => r.lv === H.FULL).length, min = counted.filter((r) => r.lv === H.MIN).length, n = counted.length;
+  const offN = rows.length - n;
   const best = Math.max(0, ...rows.map((r) => r.st.count));
   const days = Array.from({ length: 7 }, (_, i) => dayKey(addDays(fromDayKey(day), i - 6)));
   const dow = (k) => fromDayKey(k).toLocaleDateString('en-US', { weekday: 'narrow' });
   const d = fromDayKey(day).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
-  const row = ({ h, lv, st }) => {
+  const row = ({ h, lv, st, off }) => {
     const info = h.auto ? autoInfo(h, day) : null;
-    const sub = info ? `<span class="hb-auto">auto</span> · ${esc(info.now)}` : h.twoMin ? `2-min: ${esc(h.twoMin)}` : 'Full only';
+    const sub = off && !lv ? `<span class="hb-off">Off today</span> · ${esc(daysText(h))}`
+      : info ? `<span class="hb-auto">auto</span> · ${esc(info.now)}` : h.twoMin ? `2-min: ${esc(h.twoMin)}` : 'Full only';
     const dots = days.slice(0, 6).map((k) => {
       const v = k < (h.since || '') ? -1 : H.levelOn(h, k, rc.log);
-      return `<span class="hb-dot${v < 0 ? ' is-before' : ` v${v}`}"></span>`;
+      return `<span class="hb-dot${v < 0 ? ' is-before' : !v && R.isOffDay(h, k) ? ' is-off' : ` v${v}`}"></span>`;
     }).join('');
-    const label = `${h.name}: ${lv === H.FULL ? 'Full' : lv === H.MIN ? '2-min' : 'not done'} today, ${st.count}-day streak${h.auto ? ', ticks itself' : ''}`;
-    return `<div class="hb-row${ui.fresh === h.id ? ' is-fresh' : ''}${lv ? ' is-done' : ''}" data-h="${esc(h.id)}" role="button" tabindex="0" aria-label="${esc(label)}">
+    const label = `${h.name}: ${lv === H.FULL ? 'Full' : lv === H.MIN ? '2-min' : off ? 'off today' : 'not done'} today, ${st.count}-day streak${h.auto ? ', ticks itself' : ''}`;
+    return `<div class="hb-row${ui.fresh === h.id ? ' is-fresh' : ''}${lv ? ' is-done' : ''}${off && !lv ? ' is-off' : ''}" data-h="${esc(h.id)}" role="button" tabindex="0" aria-label="${esc(label)}">
       <div class="hb-name"><b>${esc(h.name)}</b><small>${sub}</small></div>
       ${dots}<span class="hb-dot hb-today v${lv}">${lv === H.MIN ? '2' : ''}</span>
       <span class="hb-streak${st.count ? '' : ' is-zero'}">${FLAME}<b>${st.count}</b></span></div>`;
@@ -85,13 +102,13 @@ export function render(root, refresh) {
         <span class="sc-kicker">Habits · ${esc(d)}</span>
         <div class="sc-row">
           <div><div class="sc-big hb-big" data-testid="habits-done">${full + min}<small> of ${n}</small></div>
-            <div class="sc-sub">${n ? `done today${min ? ` · ${min} at 2-min` : ''}` : 'no habits yet'}</div></div>
+            <div class="sc-sub">${n ? `done today${min ? ` · ${min} at 2-min` : ''}${offN ? ` · ${offN} off` : ''}` : rows.length ? 'all off today' : 'no habits yet'}</div></div>
           <div class="hb-best${best ? '' : ' is-zero'}" aria-label="Best streak now: ${best} days">${FLAME}<b>${best}</b><small>best now</small></div>
         </div>
         <div class="sc-bar hb-bar"><i class="is-full" style="width:${n ? (full / n) * 100 : 0}%"></i><i class="is-min" style="width:${n ? (min / n) * 100 : 0}%"></i></div>
       </div>
       <div class="hb-card">
-        <div class="hb-days"><span>Daily</span>${days.map((k, i) => `<span${i === 6 ? ' class="is-today"' : ''}>${dow(k)}</span>`).join('')}<span>streak</span></div>
+        <div class="hb-days"><span>Habit</span>${days.map((k, i) => `<span${i === 6 ? ' class="is-today"' : ''}>${dow(k)}</span>`).join('')}<span>streak</span></div>
         <div class="hb-rows">${rows.map(row).join('')}
           <button class="hb-add" data-hb="new">${icon('plus')}Add a habit</button></div>
       </div>
@@ -160,14 +177,14 @@ function listPage() {
   const habits = H.getHabits();
   const day = dayKey(appNow());
   const rows = habits.map((h, i) => `<div class="hl-row">
-      <button class="hl-main" data-hb="edit" data-id="${esc(h.id)}"><b>${esc(h.name)}</b><small>${h.auto ? `ticks itself · 2-min ${esc(twoText(h, day) || 'off')}` : h.twoMin ? `2-min: ${esc(h.twoMin)}` : 'Full only'}</small></button>
+      <button class="hl-main" data-hb="edit" data-id="${esc(h.id)}"><b>${esc(h.name)}</b><small>${esc(daysText(h))} · ${h.auto ? `ticks itself · 2-min ${esc(twoText(h, day) || 'off')}` : h.twoMin ? `2-min: ${esc(h.twoMin)}` : 'Full only'}</small></button>
       <button class="hl-move" data-hb="up" data-id="${esc(h.id)}" aria-label="Move ${esc(h.name)} up"${i ? '' : ' disabled'}>${icon('prev')}</button>
       <button class="hl-move" data-hb="down" data-id="${esc(h.id)}" aria-label="Move ${esc(h.name)} down"${i < habits.length - 1 ? '' : ' disabled'}>${icon('next')}</button></div>`).join('');
   return `<div class="food-nav"><button class="food-back" data-hb="back" aria-label="Back">${icon('prev')}</button><h2>Habits</h2><span></span></div>
     <section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">Your habits</h2><span class="imp-panel__meta">${habits.length}</span></header>
       <div class="imp-panel__body"><div class="hl">${rows || '<p class="food-note">No habits yet.</p>'}</div>
         <button class="imp-btn imp-btn--primary imp-btn--block" data-hb="new">Add a habit</button>
-        <p class="food-note">Tap one to rename it, change its 2-min version or remove it. Every habit is daily. A streak counts days in a row done, Full or 2-min.</p></div></section>`;
+        <p class="food-note">Tap one to rename it, change its 2-min version or remove it. A streak counts the days it's set for, in a row, done Full or 2-min. Off days never break it.</p></div></section>`;
 }
 
 // The editor: name and 2-min version; for an auto habit, its Full / 2-min numbers
@@ -190,6 +207,8 @@ function openForm(h) {
     body: `<label class="imp-field"><span class="imp-label">Name</span><input class="imp-input" id="hf-name" maxlength="60" autocomplete="off" value="${esc(h?.name || '')}" placeholder="e.g. Read 10 pages"></label>
       ${isNew && free.length ? `<label class="imp-field"><span class="imp-label">Ticks itself</span><select class="imp-select" id="hf-auto"><option value="">No, I tick it</option>
         ${free.map((a) => `<option value="${a.auto}">${a.name} (from ${a.auto.startsWith('journal') ? 'Journal' : a.auto === 'food:water' ? 'Water' : 'Food'})</option>`).join('')}</select></label>` : ''}
+      <div class="imp-field"><span class="imp-label">Days</span><div class="hf-days" role="group" aria-label="Days of the week">
+        ${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button type="button" class="hf-day" data-d="${d}" aria-pressed="${!h || everyDay(h) || h.weekdays.includes(d)}" aria-label="${DOW3[d]}">${DOW[d]}</button>`).join('')}</div></div>
       <div id="hf-more">${h?.auto ? autoFields(h.auto) : `<label class="imp-field"><span class="imp-label">2-min version (blank = Full only)</span><input class="imp-input" id="hf-twomin" maxlength="60" autocomplete="off" value="${esc(h?.twoMin || '')}" placeholder="e.g. 2 pages"></label>`}</div>
       <p class="food-err" id="hf-err"></p>
       <button class="imp-btn imp-btn--primary imp-btn--block" id="hf-save">${isNew ? 'Add habit' : 'Save'}</button>
@@ -203,6 +222,8 @@ function openForm(h) {
         b.querySelector('#hf-more').innerHTML = a ? autoFields(a.auto) : `<label class="imp-field"><span class="imp-label">2-min version (blank = Full only)</span><input class="imp-input" id="hf-twomin" maxlength="60" autocomplete="off" placeholder="e.g. 2 pages"></label>`;
       };
       b.onclick = async (e) => {
+        const dayBtn = e.target.closest('.hf-day');
+        if (dayBtn) { dayBtn.setAttribute('aria-pressed', String(dayBtn.getAttribute('aria-pressed') !== 'true')); return; }
         if (e.target.closest('#hf-del')) {
           if (!(await confirmBox({ title: `Remove ${h.name}?`, text: 'It leaves the card. Its history stays in your backup.', ok: 'Remove', icon: 'trash' }))) return;
           H.archiveHabit(h.id);
@@ -217,9 +238,12 @@ function openForm(h) {
         const name = b.querySelector('#hf-name').value.trim();
         const auto = h ? h.auto : pick?.value || null;
         if (!name) { err.textContent = 'Give it a name.'; return; }
+        const picked = [...b.querySelectorAll('.hf-day[aria-pressed="true"]')].map((x) => Number(x.dataset.d)).sort();
+        if (!picked.length) { err.textContent = 'Pick at least one day.'; return; }
+        const weekdays = picked.length === 7 ? null : picked;
         if (auto && !saveAutoNumbers(auto, b, err)) return;
-        if (h) H.upsertHabit({ ...h, name, ...(auto ? {} : { twoMin: b.querySelector('#hf-twomin').value.trim() || null }) });
-        else H.addSimpleHabit({ name, auto, twoMin: auto ? '' : b.querySelector('#hf-twomin').value, category: auto ? 'diet' : 'mind' });
+        if (h) H.upsertHabit({ ...h, name, weekdays, ...(auto ? {} : { twoMin: b.querySelector('#hf-twomin').value.trim() || null }) });
+        else H.addSimpleHabit({ name, auto, weekdays, twoMin: auto ? '' : b.querySelector('#hf-twomin').value, category: auto ? 'diet' : 'mind' });
         const before = Stats.compute();
         const added = recheckAll();
         sheet.close();

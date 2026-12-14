@@ -419,6 +419,14 @@
 .hb-streak.is-zero b { color: #b9a27e; }
 .hb-row.is-fresh .hb-streak { animation: hb-bump .5s .15s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes hb-bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); } }
+.hb-off { font-weight: 900; letter-spacing: .06em; text-transform: uppercase; font-size: 10px; color: #8a6d47; }
+.hb-row.is-off .hb-name b { color: #9c8564; }
+.hb-row.is-off .hb-today { border-style: solid; border-color: rgba(80, 50, 20, .15); background: repeating-linear-gradient(135deg, rgba(80, 50, 20, .14) 0 2px, transparent 2px 5px); }
+.hb-row.is-off .hb-streak { opacity: .55; }
+.hb-dot.is-off { border-color: transparent; background: linear-gradient(rgba(80, 50, 20, .28), rgba(80, 50, 20, .28)) center / 8px 2px no-repeat; }
+.hf-days { display: flex; gap: 6px; }
+.hf-day { flex: 1; height: 44px; display: grid; place-items: center; padding: 0; border-radius: 12px; border: 1.5px solid var(--imp-frame, rgba(242, 236, 220, .2)); font: 800 15px var(--imp-font-head); color: var(--imp-muted); }
+.hf-day[aria-pressed="true"] { background: var(--imp-accent); border-color: var(--imp-accent); color: var(--imp-on-accent); }
 .hb-add { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 48px; margin-top: 10px; border-radius: 12px; border: 1.5px dashed rgba(165, 116, 28, .55);
   font: 800 14px var(--imp-font-head); color: #8a6d47; }
 .hb-add .imp-icon { width: 18px; height: 18px; }

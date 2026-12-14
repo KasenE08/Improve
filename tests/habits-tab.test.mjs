@@ -63,5 +63,18 @@ H.setLevel(s, '2026-12-01', H.MIN); H.setLevel(s, '2026-12-02', H.MIN); H.setLev
 const added = R.sync(at('2026-12-03'));
 eq(added.some((b) => b.type === 'streak' && b.habit === s.id && b.n === 3), true, '3-day streak popup with 2-min days');
 
+// Days of the week: Lift on Mon / Wed / Fri (Dec 14, 2026 is a Monday)
+const lift = H.addSimpleHabit({ name: 'Lift', weekdays: [1, 3, 5] }, '2026-12-14');
+eq([R.isOffDay(lift, '2026-12-14'), R.isOffDay(lift, '2026-12-15')], [false, true], 'Mon on, Tue off');
+H.setLevel(lift, '2026-12-14', H.FULL);
+H.setLevel(lift, '2026-12-16', H.MIN);
+eq(R.streak(lift, at('2026-12-17')).count, 2, 'off days (Tue, Thu) never break it');
+H.setLevel(lift, '2026-12-17', H.FULL);
+eq(R.streak(lift, at('2026-12-17')).count, 3, 'done on an off day anyway: counts');
+eq(R.streak(lift, at('2026-12-18')).count, 3, 'Friday not done yet: still alive');
+eq(R.streak(lift, at('2026-12-19')).count, 0, 'Friday missed: broken the next day');
+eq(R.isScheduled(lift, '2026-12-15'), false, 'off days are not scheduled (Perfect Day skips them)');
+eq(H.addSimpleHabit({ name: 'All', weekdays: [0, 1, 2, 3, 4, 5, 6] }).weekdays, null, 'all seven = every day');
+
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exit(fails ? 1 : 0);
