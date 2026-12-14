@@ -92,6 +92,7 @@ export const liftDone = (h, date = appNow(), log = H.getLog()) => liftSessions(h
  */
 export function isScheduled(h, key, ctx = makeCtx()) {
   if (H.isExcused(h.id, key, ctx.ex)) return false;
+  if (isOffDay(h, key)) return false;
   if (h.since && key < h.since) return false;
   if (h.startsOn && key < h.startsOn) return false;
   if (H.isLift(h)) return liftSessions(h, key, ctx.log) < (h.target || 5) || H.levelOn(h, key, ctx.log) > 0;
@@ -99,6 +100,9 @@ export function isScheduled(h, key, ctx = makeCtx()) {
   if (h.days === 'payday') return !!ctx.pay && paydaysBetween(ctx.pay, key, key).length > 0;
   return true;
 }
+
+/** A habit set to only some days of the week (habit.weekdays, 0 = Sunday … 6 = Saturday): is this day off? */
+export const isOffDay = (h, key) => Array.isArray(h.weekdays) && h.weekdays.length > 0 && h.weekdays.length < 7 && !h.weekdays.includes(fromDayKey(key).getDay());
 
 const firstLogDay = (h, log) => Object.keys(log).filter((k) => log[k][h.id]).sort()[0] || null;
 
@@ -146,6 +150,7 @@ export function streak(h, date = appNow(), _counts = null, ctx = makeCtx()) {
 
 /**
  * The Habits tab (Dec 2026, habit.simple): days in a row done, Full or 2-min alike. A missed day breaks it.
+ * Off days (not one of habit.weekdays) are skipped: they never break it, and count if you did it anyway.
  * Today counts once it's done; until then the streak through yesterday is still alive.
  */
 function simpleStreak(h, date, ctx) {
@@ -154,8 +159,9 @@ function simpleStreak(h, date, ctx) {
   let count = level ? 1 : 0;
   for (let d = addDays(fromDayKey(today), -1); ; d = addDays(d, -1)) {
     const k = dayKey(d);
-    if ((h.since && k < h.since) || !H.levelOn(h, k, log)) break;
-    count++;
+    if (h.since && k < h.since) break;
+    if (H.levelOn(h, k, log)) count++;
+    else if (!isOffDay(h, k)) break;
   }
   return { count, current: level === H.FULL, level, atRisk: false, min: level === H.MIN };
 }

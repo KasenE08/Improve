@@ -455,9 +455,9 @@ export const AUTO_HABITS = [
   { auto: 'journal:words', name: 'Journal', category: 'mind' },
 ];
 /** A new Habits-tab habit (pass auto for one that ticks itself) */
-export function addSimpleHabit({ name, twoMin = '', auto = null, category = 'mind' }, day = dayKey(appNow())) {
+export function addSimpleHabit({ name, twoMin = '', auto = null, category = 'mind', weekdays = null }, day = dayKey(appNow())) {
   const h = { id: newId('hb'), name: name.trim(), category, frequency: 'daily', target: 1, xp: 10, kind: 'goal', days: 'daily',
-    simple: true, since: day, auto, twoMin: auto ? 'auto' : twoMin.trim() || null };
+    simple: true, since: day, auto, twoMin: auto ? 'auto' : twoMin.trim() || null, weekdays: weekdays?.length && weekdays.length < 7 ? weekdays : null };
   upsertHabit(h);
   return h;
 }
