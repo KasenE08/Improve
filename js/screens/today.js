@@ -47,7 +47,7 @@ export function render(root, refresh) {
   root.innerHTML = `<div class="screen hab">${head}${sections}${foot}</div>`;
 }
 
-// Streak badge on the right (from 2 in a row) and the row's gold / silver look at the top flame level
+// Streak badge on the right (from 2 in a row); a row at risk gets the risk look
 const hasStreak = (st) => st && st.count >= 2;
 const lvOf = (st) => Math.max(1, R.tier(st.count, 'daily'));
 function badge(h, st) {
@@ -57,7 +57,7 @@ function badge(h, st) {
 }
 function rowLook(st) {
   if (!hasStreak(st)) return '';
-  return (lvOf(st) >= 4 ? (st.atRisk ? ' is-silver' : ' is-gold') : '') + (st.atRisk ? ' is-risk' : '');
+  return st.atRisk ? ' is-risk' : '';
 }
 
 function card(h) {
