@@ -408,7 +408,8 @@
 .hb-auto { font-weight: 900; letter-spacing: .08em; text-transform: uppercase; font-size: 10px; color: #a5741c; }
 .hb-dot { width: 18px; height: 18px; margin: auto; border-radius: 50%; border: 1.5px solid rgba(80, 50, 20, .25); }
 .hb-dot.v2 { background: #c8891f; border-color: #c8891f; }
-.hb-dot.v1 { background: #9aab9b; border-color: #9aab9b; }
+/* 2-min: the circle half filled from the bottom, same gold as Full */
+.hb-dot.v1 { background: linear-gradient(0deg, #c8891f 50%, transparent 50%); border-color: #c8891f; }
 .hb-dot.is-before { border-color: transparent; background: radial-gradient(circle, rgba(80, 50, 20, .18) 0 2px, transparent 2.5px); }
 .hb-today { width: 22px; height: 22px; border-style: dashed; border-color: #a5741c; display: grid; place-items: center; font: 900 11px var(--imp-font-body); color: #fff; }
 .hb-today.v1, .hb-today.v2 { border-style: solid; box-shadow: 0 0 0 3px rgba(200, 137, 31, .18); }

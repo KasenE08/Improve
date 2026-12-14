@@ -1,5 +1,5 @@
 // Habits tab: a paper stamp card. One row per habit with the last six days as circles and today's circle
-// at the end. Tap a habit: today gets a gold stamp (Full). Hold it: a sage "2" stamp (the 2-min version).
+// at the end. Tap a habit: today gets a gold stamp (Full). Hold it: a half-filled gold stamp (the 2-min version).
 // Tap a done one to clear it (with Undo). Calories, Protein, Water and Journal tick themselves from their tabs.
 // Each habit runs every day or on the days of the week you pick; on an off day its row is greyed ("Off today"),
 // doesn't count in the header and never breaks the streak (tick it anyway and it counts).
@@ -93,7 +93,7 @@ export function render(root, refresh) {
     const label = `${h.name}: ${lv === H.FULL ? 'Full' : lv === H.MIN ? '2-min' : off ? 'off today' : 'not done'} today, ${st.count}-day streak${h.auto ? ', ticks itself' : ''}`;
     return `<div class="hb-row${ui.fresh === h.id ? ' is-fresh' : ''}${lv ? ' is-done' : ''}${off && !lv ? ' is-off' : ''}" data-h="${esc(h.id)}" role="button" tabindex="0" aria-label="${esc(label)}">
       <div class="hb-name"><b>${esc(h.name)}</b><small>${sub}</small></div>
-      ${dots}<span class="hb-dot hb-today v${lv}">${lv === H.MIN ? '2' : ''}</span>
+      ${dots}<span class="hb-dot hb-today v${lv}"></span>
       <span class="hb-streak t${tierOf(st.count)}${st.count ? '' : ' is-zero'}">${flameFor(st.count)}<b>${st.count}</b></span></div>`;
   };
   ui.fresh = null;
