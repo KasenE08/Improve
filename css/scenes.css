@@ -380,11 +380,13 @@
 .sc-habits { background: radial-gradient(130% 80% at 50% 20%, #3a2b1d, #1c140c); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .sc-habits .sc-head { padding-bottom: 14px; background: linear-gradient(180deg, rgba(13, 24, 19, .94), rgba(13, 24, 19, .76) 75%, rgba(13, 24, 19, 0)); }
 .hb-big small { font-size: .45em; color: var(--imp-muted); letter-spacing: 0; }
-.hb-best { flex: none; display: grid; justify-items: center; color: var(--imp-accent); margin-bottom: 2px; }
-.hb-best svg { width: 28px; height: 36px; filter: drop-shadow(0 0 10px rgba(232, 176, 74, .45)); }
+.hb-best { position: relative; flex: none; display: grid; justify-items: center; color: var(--imp-accent); margin-bottom: 2px; }
+.hb-best .imp-flame svg { width: 24px; height: 30px; }
+.hb-best.t2 .imp-flame svg { width: 28px; height: 35px; }
+.hb-best.t3 .imp-flame svg { width: 30px; height: 38px; }
+.hb-best.t4 .imp-flame svg { width: 32px; height: 40px; }
 .hb-best b { font: 800 18px/1 var(--imp-font-display); color: var(--imp-text); font-variant-numeric: tabular-nums; margin-top: 2px; }
 .hb-best small { font: 700 11px var(--imp-font-body); color: var(--imp-muted); }
-.hb-best.is-zero svg { color: rgba(242, 236, 220, .25); filter: none; }
 .hb-bar { display: flex; }
 .hb-bar i { border-radius: 0; }
 .hb-bar i.is-full { background: var(--imp-accent); }
@@ -412,10 +414,27 @@
 .hb-today.v1, .hb-today.v2 { border-style: solid; box-shadow: 0 0 0 3px rgba(200, 137, 31, .18); }
 .hb-row.is-fresh .hb-today { animation: hb-stamp .45s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes hb-stamp { 0% { transform: scale(2.3) rotate(-25deg); opacity: 0; } 70% { transform: scale(.88) rotate(4deg); opacity: 1; } }
-.hb-streak { display: grid; justify-items: center; color: #c8891f; line-height: 1; }
-.hb-streak svg { width: 13px; height: 16px; }
+.hb-streak { position: relative; display: grid; justify-items: center; color: #c8891f; line-height: 1; }
+.hb-streak .imp-flame svg { width: 14px; height: 18px; }
+.hb-streak.t2 .imp-flame svg { width: 16px; height: 20px; }
+.hb-streak.t3 .imp-flame svg { width: 17px; height: 22px; }
+.hb-streak.t4 .imp-flame svg { width: 19px; height: 24px; }
+.hb-streak.t2 .imp-flame__o, .hb-best.t2 .imp-flame__o { animation-duration: 1.1s; }
+.hb-streak.t3 .imp-flame__o, .hb-best.t3 .imp-flame__o { animation-duration: 1s; }
+.hb-streak.t4 .imp-flame__o, .hb-best.t4 .imp-flame__o { animation-duration: .8s; }
+.hb-streak.t4 .imp-flame__i, .hb-best.t4 .imp-flame__i { animation-duration: .55s; }
+/* Glow behind the hotter flames (a soft halo, no filters, so it stays cheap on phones) */
+.hb-streak .imp-flame::before, .hb-best .imp-flame::before { content: ""; position: absolute; left: 50%; top: 55%; width: 220%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; pointer-events: none; }
+.hb-best.t1 .imp-flame::before { background: radial-gradient(circle, rgba(255, 140, 0, .3), transparent 65%); }
+.hb-best.t2 .imp-flame::before { background: radial-gradient(circle, rgba(255, 77, 26, .38), transparent 65%); }
+.hb-streak.t3 .imp-flame::before, .hb-best.t3 .imp-flame::before { background: radial-gradient(circle, rgba(47, 139, 255, .4), transparent 65%); }
+.hb-streak.t4 .imp-flame::before, .hb-best.t4 .imp-flame::before { background: radial-gradient(circle, rgba(165, 60, 255, .5), transparent 65%); animation: hb-glow 2.2s ease-in-out infinite; }
+@keyframes hb-glow { 50% { opacity: .55; transform: translate(-50%, -50%) scale(1.15); } }
+.hb-streak .imp-flame svg, .hb-best .imp-flame svg { position: relative; }
+/* 0–1 days: not lit yet */
+.hb-streak.t0 .imp-flame svg, .hb-best.t0 .imp-flame svg { filter: grayscale(1) opacity(.45); }
+.hb-streak.t0 .imp-flame__o, .hb-streak.t0 .imp-flame__i, .hb-best.t0 .imp-flame__o, .hb-best.t0 .imp-flame__i { animation: none; }
 .hb-streak b { font: 800 17px var(--imp-font-display); color: #2c1f10; font-variant-numeric: tabular-nums; }
-.hb-streak.is-zero { color: #c9b58f; }
 .hb-streak.is-zero b { color: #b9a27e; }
 .hb-row.is-fresh .hb-streak { animation: hb-bump .5s .15s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes hb-bump { 0% { transform: scale(1); } 40% { transform: scale(1.35); } }
@@ -446,7 +465,7 @@
 .hf-del { color: var(--imp-danger); margin-top: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .hb-row.is-fresh .hb-today, .hb-row.is-fresh .hb-streak, .fd-hang__needle, .fd-hang__pan, .fd-hang.is-fresh .fd-hang__pan, .fd-item span, .wt-wave, .wt-bub, .wt-drain.is-on .wt-drain__grate, .wt-drain.is-on::after { animation: none; }
+  .hb-row.is-fresh .hb-today, .hb-row.is-fresh .hb-streak, .hb-streak .imp-flame::before, .hb-best .imp-flame::before, .fd-hang__needle, .fd-hang__pan, .fd-hang.is-fresh .fd-hang__pan, .fd-item span, .wt-wave, .wt-bub, .wt-drain.is-on .wt-drain__grate, .wt-drain.is-on::after { animation: none; }
   .wt-fill, .wt-mark, .rd-world, .rd-trip__done, .bk-leaf, .bk-stamp, .sc-bar i { transition: none; }
   .is-riding .rd-body, .is-riding .rd-spin, .is-revving .rd-body, .rd-ring, .is-fueling .rd-gun__drop { animation: none; }
 }

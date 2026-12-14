@@ -15,10 +15,12 @@ import * as Auto from '../food/autocheck.js';
 import { recheckJournal } from '../journal/autocheck.js';
 import { dayKey, appNow, addDays, fromDayKey } from '../dates.js';
 import { celebrate } from './today.js';
-import { esc, icon, toast, sheet, confirmBox, pageTop } from '../ui.js';
+import { esc, icon, toast, sheet, confirmBox, pageTop, flame } from '../ui.js';
 
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
-const FLAME = '<svg viewBox="0 0 24 30" aria-hidden="true"><path d="M12 1c2 5 8 8 8 16a8 8 0 0 1-16 0c0-4 2-6 4-8 0 3 1 5 3 5-1-5 0-9 1-13z" fill="currentColor"/></svg>';
+// Streak flame by phase: 0–1 days unlit (grey, still), 2+ orange, 7+ red-orange with sparks, 30+ blue, 100+ violet
+const tierOf = (n) => R.tier(n, 'daily');
+const flameFor = (n) => flame(Math.max(1, tierOf(n)));
 const HOLD_MS = 420;
 const DOW = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const DOW3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -92,7 +94,7 @@ export function render(root, refresh) {
     return `<div class="hb-row${ui.fresh === h.id ? ' is-fresh' : ''}${lv ? ' is-done' : ''}${off && !lv ? ' is-off' : ''}" data-h="${esc(h.id)}" role="button" tabindex="0" aria-label="${esc(label)}">
       <div class="hb-name"><b>${esc(h.name)}</b><small>${sub}</small></div>
       ${dots}<span class="hb-dot hb-today v${lv}">${lv === H.MIN ? '2' : ''}</span>
-      <span class="hb-streak${st.count ? '' : ' is-zero'}">${FLAME}<b>${st.count}</b></span></div>`;
+      <span class="hb-streak t${tierOf(st.count)}${st.count ? '' : ' is-zero'}">${flameFor(st.count)}<b>${st.count}</b></span></div>`;
   };
   ui.fresh = null;
 
@@ -103,7 +105,7 @@ export function render(root, refresh) {
         <div class="sc-row">
           <div><div class="sc-big hb-big" data-testid="habits-done">${full + min}<small> of ${n}</small></div>
             <div class="sc-sub">${n ? `done today${min ? ` · ${min} at 2-min` : ''}${offN ? ` · ${offN} off` : ''}` : rows.length ? 'all off today' : 'no habits yet'}</div></div>
-          <div class="hb-best${best ? '' : ' is-zero'}" aria-label="Best streak now: ${best} days">${FLAME}<b>${best}</b><small>best now</small></div>
+          <div class="hb-best t${tierOf(best)}${best ? '' : ' is-zero'}" aria-label="Best streak now: ${best} days">${flameFor(best)}<b>${best}</b><small>best now</small></div>
         </div>
         <div class="sc-bar hb-bar"><i class="is-full" style="width:${n ? (full / n) * 100 : 0}%"></i><i class="is-min" style="width:${n ? (min / n) * 100 : 0}%"></i></div>
       </div>
