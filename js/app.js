@@ -1,4 +1,4 @@
-// App shell: five pages you swipe between (Food, Water, Money, Journal, Habits), each one scene that fills the screen.
+// App shell: five pages you swipe between (Habits, Food, Water, Money, Journal), each one scene that fills the screen.
 // The gear opens Settings: each page's lists and goals, your name and backups. A page opened from Settings
 // (Saved foods, Accounts, All pages…) comes back to Settings when you tap Back. Also: midnight rollover and the
 // service worker.
@@ -22,7 +22,7 @@ import { isLocked, showCountdown, wipeTestData } from './launch.js';
 import { reload as reloadFood } from './food/store.js';
 import * as store from './store.js';
 
-const ORDER = ['food', 'water', 'money', 'journal', 'habits'];
+const ORDER = ['habits', 'food', 'water', 'money', 'journal'];
 const NAMES = { food: 'Food', water: 'Water', money: 'Money', journal: 'Journal', habits: 'Habits' };
 const SCREENS = { food: Food, water: Water, money: Money, journal: Journal, habits: Habits };
 
@@ -54,7 +54,7 @@ function boot() {
   const openedWith = R.sync();
 
   const fromHash = () => { const t = location.hash.replace('#', '').split('?')[0]; return ORDER.includes(t) ? t : null; };
-  let active = fromHash() || 'food';
+  let active = fromHash() || 'habits';
   const dirty = new Set();
 
   const draw = (id) => {
@@ -109,7 +109,7 @@ function boot() {
     const x = pager.scrollLeft / pager.clientWidth;
     for (const id of [ORDER[Math.floor(x)], ORDER[Math.ceil(x)]]) if (id && dirty.has(id)) draw(id);
     clearTimeout(settle);
-    settle = setTimeout(() => setActive(ORDER[Math.round(pager.scrollLeft / pager.clientWidth)] || 'food'), 90);
+    settle = setTimeout(() => setActive(ORDER[Math.round(pager.scrollLeft / pager.clientWidth)] || 'habits'), 90);
   }, { passive: true });
   window.addEventListener('resize', () => goTo(active, false));
 
