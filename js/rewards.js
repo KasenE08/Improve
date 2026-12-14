@@ -107,6 +107,7 @@ const firstLogDay = (h, log) => Object.keys(log).filter((k) => log[k][h.id]).sor
  * atRisk: the streak is alive but today could break it (yesterday was a Minimum: do Full; fast food: no passes left).
  */
 export function streak(h, date = appNow(), _counts = null, ctx = makeCtx()) {
+  if (h.simple) return simpleStreak(h, date, ctx);
   const log = ctx.log;
   const today = dayKey(date);
   const base = h.streakBase || null;
@@ -141,6 +142,22 @@ export function streak(h, date = appNow(), _counts = null, ctx = makeCtx()) {
   }
   const level = H.levelOn(h, today, log);
   return { count, current: level === H.FULL, level, atRisk, min: lastMin };
+}
+
+/**
+ * The Habits tab (Dec 2026, habit.simple): days in a row done, Full or 2-min alike. A missed day breaks it.
+ * Today counts once it's done; until then the streak through yesterday is still alive.
+ */
+function simpleStreak(h, date, ctx) {
+  const log = ctx.log, today = dayKey(date);
+  const level = H.levelOn(h, today, log);
+  let count = level ? 1 : 0;
+  for (let d = addDays(fromDayKey(today), -1); ; d = addDays(d, -1)) {
+    const k = dayKey(d);
+    if ((h.since && k < h.since) || !H.levelOn(h, k, log)) break;
+    count++;
+  }
+  return { count, current: level === H.FULL, level, atRisk: false, min: level === H.MIN };
 }
 
 /** Today counts as a Perfect Day: every habit showing today done Full (Lift only if a session was logged; fast food: none today). */
@@ -186,7 +203,7 @@ export function sync(date = appNow()) {
   for (const h of habits) {
     const id = 'streak:' + h.id;
     const st = streak(h, date, null, ctx);
-    const xp = st.current || H.isFastFood(h) ? milestoneXP(st.count) : 0;
+    const xp = st.current || H.isFastFood(h) || (h.simple && st.level) ? milestoneXP(st.count) : 0;
     const holder = Object.keys(bonus).find((k) => k >= recent && k <= today && bonus[k][id]?.n === st.count);
     if (xp && !holder) {
       day[id] = { type: 'streak', habit: h.id, name: h.name, n: st.count, unit: unitOf(h)[1], xp, c: h.category };

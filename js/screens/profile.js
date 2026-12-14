@@ -22,6 +22,11 @@ function weightSub() {
   return `${all[all.length - 1].lb.toFixed(1)} lb${goal ? ` · goal ${goal} lb` : ''} · ${plural(all.length, 'weigh-in')}`;
 }
 
+function habitsSub() {
+  const hs = H.getHabits();
+  return hs.length ? hs.map((h) => h.name).join(' · ') : 'None yet';
+}
+
 // One settings group per page
 function pageGroups() {
   const open = (to, ic, title, sub) => `<button class="g-row" data-open="${to}"><span class="g-icon">${icon(ic)}</span><span class="g-main"><span class="g-title">${title}</span>${sub ? `<span class="g-sub">${esc(sub)}</span>` : ''}</span>${icon('next', 'prof-go')}</button>`;
@@ -37,7 +42,7 @@ function pageGroups() {
       + open('food:meals', 'bag', 'Saved meals', plural(fs.savedMeals.length, 'meal'))
       + open('food:goals', 'star', 'Goals', `${fmt(g.calGoal)} cal · ${fmt(g.proteinGoal)} g protein`)
       + open('food:weight', 'scale', 'Weight', weightSub()))
-    + group('Water', open('water:goals:sheet', 'star', 'Goals', `${fmt(g.waterGoal)} oz · 2-min ${fmt(g.waterMin || 0)} oz`)
+    + group('Water', open('water:goals:sheet', 'star', 'Goal', `${fmt(g.waterGoal)} oz a day`)
       + open('water:week:sheet', 'calendar', 'This week', 'Every day\'s glass'))
     + group('Money', open('money:goal:sheet', 'star', 'Savings goal', `${goal.name} · ${cur(goal.target)}`)
       + (setup ? open('money:week', 'calendar', 'This week', 'Check-in, paychecks and totals')
@@ -48,13 +53,15 @@ function pageGroups() {
         + open('money:settings', 'piggy', 'Cash back & currency', ms.settings.cashback?.rate ? `${ms.settings.cashback.rate}% cash back` : 'Card cash back, currency')
         : open('money:accounts', 'bank', 'Set up accounts', 'Your checking and savings balances')))
     + group('Journal', open('journal:pages', 'book', 'All pages', days ? plural(days, 'page') : 'Nothing yet')
-      + open('journal:goal:sheet', 'quill', 'Word goal', `Full ${fmt(jw.minWords)} words · 2-min ${fmt(jw.shortWords)}`));
+      + open('journal:goal:sheet', 'quill', 'Word goal', `${fmt(jw.minWords)} words a day`))
+    + group('Habits', open('habits:list', 'check', 'Your habits', habitsSub())
+      + open('habits:new:sheet', 'plus', 'Add a habit', 'Daily · tap for Full, hold for 2-min'));
 }
 
 export function render(root) {
   const p = H.getProfile();
   const st = Stats.compute();
-  const habitsOn = H.getHabits().length > 0; // the Habits section was retired Nov 27, 2026
+  const habitsOn = false; // the old totals and streak list; the Habits tab (Dec 2026) shows its own streaks
   const streaks = R.allStreaks();
   const pc = R.perfectCounts();
   const last = Backup.lastBackup();

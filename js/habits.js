@@ -442,3 +442,38 @@ export function xpOnDay(key = dayKey(), log = getLog()) {
   const day = log[key] || {};
   return Object.values(day).reduce((sum, e) => sum + e.n * e.xp, 0);
 }
+
+// ---- The Habits tab (Dec 2026) ----
+// Habits came back as their own tab, starting fresh: daily only, tap for Full, hold for the 2-min version,
+// one streak each (Full and 2-min both count; see rewards.js simpleStreak). The old habits stay archived.
+// Four tick themselves from the other tabs. Their 2-min numbers live where the auto-checks read them
+// (food goals, journal settings) but are edited from the Habits settings.
+export const AUTO_HABITS = [
+  { auto: 'food:calories', name: 'Calories', category: 'diet' },
+  { auto: 'food:protein', name: 'Protein', category: 'diet' },
+  { auto: 'food:water', name: 'Water', category: 'diet' },
+  { auto: 'journal:words', name: 'Journal', category: 'mind' },
+];
+/** A new Habits-tab habit (pass auto for one that ticks itself) */
+export function addSimpleHabit({ name, twoMin = '', auto = null, category = 'mind' }, day = dayKey(appNow())) {
+  const h = { id: newId('hb'), name: name.trim(), category, frequency: 'daily', target: 1, xp: 10, kind: 'goal', days: 'daily',
+    simple: true, since: day, auto, twoMin: auto ? 'auto' : twoMin.trim() || null };
+  upsertHabit(h);
+  return h;
+}
+/** Once: the four auto habits. Returns true if it seeded. */
+export function seedHabitsTab(day = dayKey(appNow())) {
+  if (store.get('habits_tab')) return false;
+  for (const a of AUTO_HABITS) addSimpleHabit(a, day);
+  store.set('habits_tab', new Date().toISOString());
+  return true;
+}
+/** Move a habit up (-1) or down (+1) in the list */
+export function moveHabit(id, dir) {
+  const list = getHabits();
+  const i = list.findIndex((h) => h.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  const order = Object.fromEntries(list.map((h, k) => [h.id, k]));
+  saveHabits(getAllHabits().map((h) => (h.id in order ? { ...h, order: order[h.id] } : h)));
+}

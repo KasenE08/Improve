@@ -87,8 +87,7 @@ export function render(root, refresh, hud) {
           ? `<textarea class="jr-input bk-input" data-day="${k}" placeholder="Write about your day…" aria-label="Today's page">${esc(text)}</textarea>`
           : `<button class="jr-text bk-text" data-day="${k}" aria-label="${esc(label(k))}, hold to edit">${esc(text)}</button>`}</div>
         <div class="bk-foot">${isToday ? `<span class="jr-count${t.done ? ' is-on' : ''}">${t.html}</span>` : `<span class="jr-wc">${n} words</span>`}
-          <span class="bk-ink"><i style="width:${Math.min(100, (n / min) * 100)}%"></i><b style="left:${Math.min(100, (short / min) * 100)}%"></b></span></div>
-        <div class="bk-stamp bk-stamp--min${n >= short && n < min && n > 0 ? ' is-on' : ''}">2-MIN<small>${short} words</small></div>
+          <span class="bk-ink"><i style="width:${Math.min(100, (n / min) * 100)}%"></i></span></div>
         <div class="bk-stamp bk-stamp--full${n >= min ? ' is-on' : ''}">DONE<small>${min} words</small></div>
       </div>
       <div class="bk-face bk-back"></div>
@@ -131,7 +130,7 @@ function pagesPage(j, past, min, short) {
         <div><b>${weekWords.toLocaleString('en-US')}</b><span>words</span></div>
         <div><b>${week.length}</b><span>day${week.length === 1 ? '' : 's'} written</span></div>
         <div><b>${full}</b><span>Full pages ever</span></div></div>
-        <p class="jr-hint">Full at ${min} words · 2-min at ${short}.</p></div></section>
+        <p class="jr-hint">Goal: ${min} words a day.</p></div></section>
     <section class="imp-panel jr-note"><header class="imp-panel__head"><h2 class="imp-panel__title">Every page</h2><span class="imp-panel__meta">${past.length}</span></header>
       <div class="imp-panel__body">
         ${past.length ? `<p class="jr-hint jr-holdhint">Hold a page to edit it</p>${days}` : '<p class="jr-hint">Pages you write show up here from tomorrow.</p>'}
@@ -170,14 +169,13 @@ function flip(dir) {
 }
 
 function updateMeter(text) {
-  const { minWords: min, shortWords: short } = J.getJournal().settings;
+  const { minWords: min } = J.getJournal().settings;
   const t = todayStatus(text, min);
   const c = ctx.root.querySelector('.jr-count');
   if (c) { c.innerHTML = t.html; c.classList.toggle('is-on', t.done); }
   const leaf = ctx.root.querySelector('.bk-leaf.is-today');
   if (!leaf) return;
   leaf.querySelector('.bk-ink i').style.width = `${Math.min(100, (t.n / min) * 100)}%`;
-  leaf.querySelector('.bk-stamp--min').classList.toggle('is-on', t.n >= short && t.n < min && t.n > 0);
   leaf.querySelector('.bk-stamp--full').classList.toggle('is-on', t.done);
 }
 
@@ -199,21 +197,17 @@ function openSettings() {
   const j = J.getJournal();
   sheet.open({
     title: 'Journal word goal',
-    body: `<div class="imp-field-row"><label class="imp-field"><span class="imp-label">Full, words</span>
+    body: `<label class="imp-field"><span class="imp-label">Words a day</span>
         <input class="imp-input" id="jr-min" type="number" inputmode="numeric" min="1" max="2000" value="${j.settings.minWords}"></label>
-      <label class="imp-field"><span class="imp-label">2-min, words</span>
-        <input class="imp-input" id="jr-short" type="number" inputmode="numeric" min="1" max="2000" value="${j.settings.shortWords}"></label></div>
-      <p class="jr-hint">Only today's page counts.</p>
+      <p class="jr-hint">Only today's page counts. The Journal habit's 2-min amount is in Settings → Habits.</p>
       <button class="imp-btn imp-btn--primary imp-btn--block" id="jr-save">Save</button>`,
     onMount(b) {
       b.onclick = (e) => {
         if (!e.target.closest('#jr-save')) return;
         const n = parseInt(b.querySelector('#jr-min').value, 10);
-        const s = parseInt(b.querySelector('#jr-short').value, 10);
         if (!(n >= 1 && n <= 2000)) return toast('Pick 1–2000 words');
-        if (!(s >= 1 && s <= n)) return toast('2-min must be 1 up to the Full number');
         J.setMinWords(n);
-        J.setShortWords(s);
+        if (j.settings.shortWords > n) J.setShortWords(n);
         sheet.close();
         const before = Stats.compute();
         const added = recheckJournal();

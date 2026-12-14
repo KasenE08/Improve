@@ -1,4 +1,4 @@
-// App shell: four pages you swipe between (Food, Water, Money, Journal), each one scene that fills the screen.
+// App shell: five pages you swipe between (Food, Water, Money, Journal, Habits), each one scene that fills the screen.
 // The gear opens Settings: each page's lists and goals, your name and backups. A page opened from Settings
 // (Saved foods, Accounts, All pages…) comes back to Settings when you tap Back. Also: midnight rollover and the
 // service worker.
@@ -11,6 +11,7 @@ import * as Food from './screens/food.js';
 import * as Water from './screens/water.js';
 import * as Money from './screens/money.js';
 import * as Journal from './screens/journal.js';
+import * as Habits from './screens/habits.js';
 import * as Profile from './screens/profile.js';
 import { recheckJournal } from './journal/autocheck.js';
 import { recheckMoney } from './money/autocheck.js';
@@ -21,9 +22,9 @@ import { isLocked, showCountdown, wipeTestData } from './launch.js';
 import { reload as reloadFood } from './food/store.js';
 import * as store from './store.js';
 
-const ORDER = ['food', 'water', 'money', 'journal'];
-const NAMES = { food: 'Food', water: 'Water', money: 'Money', journal: 'Journal' };
-const SCREENS = { food: Food, water: Water, money: Money, journal: Journal };
+const ORDER = ['food', 'water', 'money', 'journal', 'habits'];
+const NAMES = { food: 'Food', water: 'Water', money: 'Money', journal: 'Journal', habits: 'Habits' };
+const SCREENS = { food: Food, water: Water, money: Money, journal: Journal, habits: Habits };
 
 const pager = document.getElementById('pager');
 const dots = document.getElementById('dots');
@@ -44,6 +45,7 @@ function boot() {
   const foundSchema = H.init();
   if (foundSchema > 0 && foundSchema < 22) migrate22(); // Nov 2026: every habit daily, Minimum / Full, streaks kept
   retireHabits(); // Nov 27, 2026: no Habits section; fast food moves to Food (once)
+  H.seedHabitsTab(); // Dec 2026: Habits is back as its own tab, starting fresh with the four auto habits (once)
   reloadFood(); // Food keeps its data in memory: re-read it after the launch wipe and upgrades
   if (foundSchema === 1) R.awardPastPerfectDays();
   Food.recheckToday();
