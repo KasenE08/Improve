@@ -59,7 +59,7 @@ function boot() {
 
   const draw = (id) => {
     dirty.delete(id);
-    if (id === 'journal') Journal.render(rootOf(id), refresh, () => {});
+    if (id === 'journal') Journal.render(rootOf(id), refresh, othersChanged);
     else SCREENS[id].render(rootOf(id), refresh);
   };
   // A sub-page (a Food form, Money's payday) holds the pager still and hides the dots.
@@ -71,6 +71,8 @@ function boot() {
     pager.classList.toggle('is-locked', sub);
     if (backTo && !sub) { backTo = null; openYou(); }
   };
+  // Journal saves as you type without redrawing itself, so it only marks the other pages (the Habits card) to redraw
+  const othersChanged = () => { for (const id of ORDER) if (id !== active) dirty.add(id); };
   // Data changed: redraw the page you're on now, the others when you reach them
   function refresh() {
     shownDay = dayKey();
