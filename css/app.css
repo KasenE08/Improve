@@ -291,26 +291,8 @@
 .imp-sbadge.is-risk .imp-ember { display: none; }
 .imp-missed { color: var(--imp-danger); font-weight: 600; }
 
-/* Top flame level: the habit turns shiny gold (silver while at risk) */
-.imp-row.is-gold, .imp-row.is-silver { margin: 0 calc(var(--imp-pad) * -1); padding-left: var(--imp-pad); padding-right: var(--imp-pad); width: calc(100% + var(--imp-pad) * 2); overflow: hidden; }
-.imp-row.is-gold { background: linear-gradient(115deg, #b8860b 0%, #f5d061 22%, #fff4c2 38%, #e8b923 55%, #c99212 78%, #f7dc7a 100%); border-bottom-color: #c99a1e; }
-.imp-row.is-gold::after { content: ""; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, .75) 50%, transparent 65%); transform: translateX(-120%); animation: imp-sheen 3.2s ease-in-out infinite; pointer-events: none; }
 @keyframes imp-sheen { 0%, 35% { transform: translateX(-120%); } 75%, 100% { transform: translateX(120%); } }
-.imp-row.is-gold .imp-row__title, .imp-row.is-gold.is-done .imp-row__title { color: #4a3500; text-decoration-color: rgba(74, 53, 0, .45); }
-.imp-row.is-gold .imp-row__sub, .imp-row.is-gold .imp-row__rule, .imp-row.is-gold .imp-row__note { color: #6b4e00; }
-.imp-row.is-gold .imp-check { border-color: #6b4e00; }
-.imp-row.is-gold .imp-check.is-on { background: #4a3500; border-color: #4a3500; color: #ffd75e; }
-.imp-row.is-silver { background: linear-gradient(115deg, #b9bcc2, #e4e6ea 40%, #c9ccd2 70%, #dfe1e5); border-bottom-color: #b0b4ba; }
-.imp-row.is-silver .imp-row__title, .imp-row.is-silver .imp-row__sub, .imp-row.is-silver .imp-row__rule, .imp-row.is-silver .imp-row__note { color: #2b2f36; }
-.imp-row.is-silver .imp-missed { color: #c4262c; }
-.imp-row.is-silver .imp-check { border-color: #8d929a; }
-.imp-row.is-silver .imp-sbadge { color: #4b5058; background: rgba(255, 255, 255, .45); }
-.imp-row.is-silver .imp-sbadge__warn { color: #c4262c; }
 .prof-streak .imp-sbadge { flex: none; }
-.prof-streak.is-gold, .prof-streak.is-silver { margin: 0 calc(var(--imp-pad) * -1); padding-left: var(--imp-pad); padding-right: var(--imp-pad); }
-.prof-streak.is-gold { background: linear-gradient(115deg, #b8860b, #f5d061 30%, #fff4c2 45%, #e8b923 65%, #c99212); color: #4a3500; font-weight: 600; }
-.prof-streak.is-silver { background: linear-gradient(115deg, #b9bcc2, #e4e6ea 40%, #c9ccd2 70%, #dfe1e5); color: #2b2f36; }
-.prof-streak.is-silver .imp-sbadge { color: #4b5058; background: rgba(255, 255, 255, .45); }
 
 /* Milestone popup */
 .imp-sburst { position: relative; overflow: hidden; gap: 6px; padding-top: 24px; }
@@ -332,7 +314,7 @@
 @keyframes imp-ring { 0% { opacity: .8; transform: scale(.4); } 100% { opacity: 0; transform: scale(1.5); } }
 @keyframes imp-spark { 0% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--a)) translateY(var(--d, -78px)) scale(.3); } }
 @media (prefers-reduced-motion: reduce) {
-  .imp-flame__o, .imp-flame__i, .imp-ember, .imp-sbadge.t4, .imp-row.is-gold::after, .imp-sburst.is-gold::after { animation: none; }
+  .imp-flame__o, .imp-flame__i, .imp-ember, .imp-sbadge.t4, .imp-sburst.is-gold::after { animation: none; }
 }
 
 /* ---- Perfect Day / Week / Month ------------------------------------------------------------- */
