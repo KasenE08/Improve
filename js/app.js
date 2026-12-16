@@ -14,6 +14,7 @@ import * as Journal from './screens/journal.js';
 import * as Habits from './screens/habits.js';
 import * as Profile from './screens/profile.js';
 import { recheckJournal } from './journal/autocheck.js';
+import { resetDec2026 } from './reset.js';
 import { recheckMoney } from './money/autocheck.js';
 import { migrate22 } from './migrate.js';
 import { retireHabits } from './retire.js';
@@ -46,6 +47,7 @@ function boot() {
   if (foundSchema > 0 && foundSchema < 22) migrate22(); // Nov 2026: every habit daily, Minimum / Full, streaks kept
   retireHabits(); // Nov 27, 2026: no Habits section; fast food moves to Food (once)
   H.seedHabitsTab(); // Dec 2026: Habits is back as its own tab, starting fresh with the four auto habits (once)
+  resetDec2026(); // Dec 16, 2026: old habits, meals and water log wiped (once); goals, saved foods, weight kept
   reloadFood(); // Food keeps its data in memory: re-read it after the launch wipe and upgrades
   if (foundSchema === 1) R.awardPastPerfectDays();
   Food.recheckToday();
