@@ -1,4 +1,5 @@
-// Run: node tests/reset.test.mjs  (Dec 16, 2026 one-time reset: old habits, meals, water log go; goals, foods, weight stay)
+// Run: node tests/reset.test.mjs  (Dec 16, 2026 one-time reset: every habit completion, old habits, meals, water log go;
+// the current habits, goals, foods and weight stay)
 const mem = {};
 globalThis.localStorage = {
   getItem: (k) => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => delete mem[k],
@@ -26,11 +27,11 @@ store.set('money', { entries: [{ id: 'x' }] });
 
 const now = new Date('2026-12-16T09:00:00');
 eq(resetDec2026(now), true, 'runs');
-eq(store.get('habits').map((h) => h.id), ['hb_a', 'hb_b'], 'only the Habits-tab habits stay');
-eq(store.get('log'), { '2026-12-14': { hb_a: { n: 1 } }, '2026-12-15': { hb_b: { n: 1, min: true } } }, 'their ticks stay; old ones go');
-eq(store.get('bonus'), { '2026-12-14': { perfect: { xp: 100 } }, '2026-12-16': { 'streak:hb_a': { n: 3 } } }, 'bonuses from the Habits tab start on, minus old streak popups');
-eq(store.get('override'), { '2026-12-15': { hb_b: true } }, 'overrides of old habits go');
-eq(store.get('excused'), {}, 'days off of old habits go');
+eq(store.get('habits').map((h) => [h.id, h.since]), [['hb_a', '2026-12-16'], ['hb_b', '2026-12-16']], 'the Habits-tab habits stay, starting over today');
+eq(store.get('log'), {}, 'every completion goes, current habits too');
+eq(store.get('bonus'), {}, 'Perfect Days and streak popups go');
+eq(store.get('override'), {}, 'overrides go');
+eq(store.get('excused'), {}, 'days off go');
 eq(store.get('limit_settled'), null, 'limit payouts go');
 const f = store.get('food');
 eq([f.entries, f.water, f.fastFood], [[], {}, {}], 'meals, water log, fast food wiped');
@@ -38,7 +39,7 @@ eq([f.settings, f.foods, f.savedMeals, f.weights, f.weightGoal], [settings, [{ i
 eq(store.get('journal').days, { '2026-12-15': 'kept words' }, 'journal untouched');
 eq(store.get('money').entries.length, 1, 'money untouched');
 const bk = store.get('reset_dec2026_backup');
-eq([bk.habits.map((h) => h.id), bk.food.entries.length, bk.food.water, Object.keys(bk.log).length], [['old1', 'old2'], 1, { '2026-12-15': 64 }, 3], 'a full copy of what went is kept');
+eq([bk.habits.map((h) => h.id), bk.keptHabits.length, bk.food.entries.length, bk.food.water, Object.keys(bk.log).length], [['old1', 'old2'], 2, 1, { '2026-12-15': 64 }, 3], 'a full copy of what went is kept');
 
 // Only once
 store.set('food', { ...store.get('food'), entries: [{ id: 'new' }] });
@@ -59,7 +60,22 @@ localStorage.setItem = (k, v) => { if (k.includes('backup')) throw new Error('Qu
 const warn = console.warn; console.warn = () => {};
 eq(resetDec2026(now), false, 'no room for the copy: no reset');
 console.warn = warn; localStorage.setItem = real;
-eq([store.get('habits').length, store.get('food').entries.length, store.get('reset_dec2026')], [1, 1, null], '...and nothing changed, so it tries again next open');
+eq([store.get('habits').length, store.get('food').entries.length, store.get('reset_dec2026_v2')], [1, 1, null], '...and nothing changed, so it tries again next open');
+
+// v1 already ran this morning (food and old habits gone, ticks kept), then a tick was made today: v2 clears
+// the older ticks, keeps today's and v1's copy, and leaves meals logged since alone
+for (const k of Object.keys(mem)) delete mem[k];
+store.set('reset_dec2026', '2026-12-16T15:00:00.000Z');
+store.set('reset_dec2026_backup', { at: '2026-12-16T15:00:00.000Z', habits: [{ id: 'old1' }], food: { entries: [{ id: 'e0' }] } });
+store.set('habits', [{ id: 'hb_a', simple: true, since: '2026-12-13' }]);
+store.set('log', { '2026-12-14': { hb_a: { n: 1 } }, '2026-12-16': { hb_a: { n: 1 } } });
+store.set('bonus', { '2026-12-15': { perfect: {} } });
+store.set('food', { entries: [{ id: 'after', date: '2026-12-16' }], water: { '2026-12-16': 20 }, settings });
+eq(resetDec2026(new Date('2026-12-16T18:00:00')), true, 'v2 runs after v1');
+eq([store.get('log'), store.get('bonus'), store.get('habits')[0].since], [{ '2026-12-16': { hb_a: { n: 1 } } }, {}, '2026-12-16'], 'old ticks go, today\'s stay');
+eq([store.get('food').entries.length, store.get('food').water], [1, { '2026-12-16': 20 }], 'meals logged after v1 are safe');
+const b2 = store.get('reset_dec2026_backup');
+eq([b2.habits[0].id, b2.food.entries[0].id, Object.keys(b2.v2.log)], ['old1', 'e0', ['2026-12-14', '2026-12-16']], 'v1\'s copy kept, v2 adds its own');
 
 console.log(fails ? `${fails} FAILED` : 'all passed');
 process.exitCode = fails ? 1 : 0;
