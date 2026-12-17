@@ -78,8 +78,8 @@ const CONTROLS = `<g class="rd-cap"><circle class="rd-ring" cx="${CAP_X}" cy="${
     <circle class="rd-prog" cx="${CAP_X}" cy="${CAP_Y}" r="62" transform="rotate(-90 ${CAP_X} ${CAP_Y})" pathLength="100" stroke-dasharray="0 100"/>
     <circle class="rd-capdot" cx="${CAP_X}" cy="${CAP_Y}" r="20" fill="transparent"/></g>`;
 
-// The gas pump by the road (its own SVG, 80×168) and the nozzle on its hose (58×46; the spout tip is at 4,42 and
-// the hose joins at 54,30)
+// The gas pump by the road (its own SVG, 80×168) and the nozzle on its hose (60×40, facing right: the spout tip is
+// at 57,31 and the hose joins at 3,19)
 const PUMP = `<svg class="rd-pump__svg" viewBox="0 0 80 168" aria-hidden="true">
     <rect x="4" y="156" width="66" height="12" rx="3" fill="#14261f"/>
     <rect x="8" y="16" width="56" height="144" rx="9" fill="#1f6b45" stroke="#0f3a25" stroke-width="2"/>
@@ -89,13 +89,16 @@ const PUMP = `<svg class="rd-pump__svg" viewBox="0 0 80 168" aria-hidden="true">
     <rect x="8" y="104" width="56" height="10" fill="#f2ecdc"/>
     <rect x="62" y="56" width="14" height="40" rx="4" fill="#14261f"/>
     <circle cx="66" cy="124" r="6" fill="#14261f"/></svg>`;
-const NOZZLE = `<svg viewBox="0 0 58 46" aria-hidden="true">
-    <path d="M4 42 L16 26" stroke="#c9ced4" stroke-width="5" stroke-linecap="round"/><path d="M5 40 L15 27" stroke="#fff" stroke-width="1.4" opacity=".6"/>
-    <path d="M13 29 L33 11 Q39 6 44 11 L48 16 Q51 21 46 24 L25 37Z" fill="#e8b04a" stroke="#6b4e00" stroke-width="2"/>
-    <path d="M43 13 L54 30" stroke="#1a1d20" stroke-width="9" stroke-linecap="round"/>
-    <path d="M27 29 Q33 35 41 32" stroke="#8a9099" stroke-width="3" fill="none" stroke-linecap="round"/>
-    <circle class="rd-nozzle__drop" cx="3" cy="45" r="2.6" fill="#e8b04a"/></svg>`;
-const NOZ = { w: 58, h: 46, tip: [4, 42], hose: [54, 30] };
+const NOZZLE = `<svg viewBox="0 0 60 40" aria-hidden="true">
+    <path d="M41 13 L49 16 Q54 18 56 30" stroke="#9aa1a9" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M42 12.5 L49 15 Q53 17 54.5 26" stroke="#fff" stroke-width="1.3" fill="none" opacity=".55" stroke-linecap="round"/>
+    <path d="M15 22 Q14 34 25 34 H33 Q39 34 39 22" stroke="#1a1d20" stroke-width="3" fill="none"/>
+    <path d="M19 22 Q24 30 34 27" stroke="#8a9099" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <path d="M11 11 Q11 6 16 6 H37 Q44 6 44 12 V17 Q44 22 39 22 H16 Q11 22 11 17Z" fill="#e8b04a" stroke="#8a6416" stroke-width="1.6"/>
+    <path d="M16 9.5 H37" stroke="#fff" stroke-width="1.6" opacity=".45" stroke-linecap="round"/>
+    <rect x="1" y="12" width="12" height="14" rx="4" fill="#1a1d20"/>
+    <circle class="rd-nozzle__drop" cx="56" cy="35" r="2.6" fill="#e8b04a"/></svg>`;
+const NOZ = { w: 60, h: 40, tip: [56, 31], hose: [3, 19] };
 const bikeSvg = (controls) => BIKE.replace('%%CONTROLS%%', controls ? CONTROLS : '');
 
 const xOf = (v, target) => START + Math.max(0, Math.min(1, target > 0 ? v / target : 0)) * LEN;
@@ -245,7 +248,7 @@ const rel = (scene, r) => { const o = scene.getBoundingClientRect(); return { x:
 function homeOf(scene) {
   const p = rel(scene, scene.querySelector('.rd-pump').getBoundingClientRect());
   const k = p.w / 80;
-  return { x: p.x + 50 * k, y: p.y + 58 * k };
+  return { x: p.x + 24 * k, y: p.y + 62 * k };
 }
 function setNozzle(scene, x, y) {
   const n = scene.querySelector('.rd-nozzle');
@@ -257,7 +260,7 @@ function setNozzle(scene, x, y) {
   const x1 = p.x + 66 * k, y1 = p.y + 124 * k;
   const x2 = x + NOZ.hose[0] * sc, y2 = y + NOZ.hose[1] * sc;
   const sag = Math.max(y1, y2) + 30 + Math.hypot(x2 - x1, y2 - y1) * 0.18;
-  scene.querySelector('.rd-hose path').setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + 10).toFixed(1)} ${sag.toFixed(1)} ${(x2 + 20).toFixed(1)} ${(sag - 10).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+  scene.querySelector('.rd-hose path').setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + 10).toFixed(1)} ${sag.toFixed(1)} ${(x2 - 18).toFixed(1)} ${(sag - 10).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
 }
 /** Hang the nozzle back on the pump (no animation), e.g. after a resize. */
 function parkNozzle(scene) {
