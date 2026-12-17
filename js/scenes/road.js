@@ -71,22 +71,31 @@ const BIKE = `<svg class="rd-bike" viewBox="8 -120 216 124" aria-hidden="true"><
     %%CONTROLS%%
   </g></g></svg>`;
 
-// The bike's controls (photo coordinates): hold the gas cap to fill up = log a paycheck; twist the throttle
-// (drag down on the right grip) = Sunday check-in. Each has a gold ring and a label; the hit circles are big.
-const GUN = `<g class="rd-gun" transform="translate(604 206) scale(-1.45 1.45)"><g class="rd-gun__in">
-    <path d="M0 0 L34 -58" stroke="#c9ced4" stroke-width="13" stroke-linecap="round"/><path d="M2 -6 L30 -54" stroke="#fff" stroke-width="3" opacity=".6"/>
-    <path d="M26 -52 L104 -96 Q118 -104 126 -90 L134 -76 Q138 -66 128 -60 L56 -22Z" fill="#2f5a3c" stroke="#16281b" stroke-width="4"/>
-    <path d="M118 -80 L170 -10" stroke="#1a1d20" stroke-width="26" stroke-linecap="round"/>
-    <path d="M70 -46 Q96 -14 140 -18" stroke="#8a9099" stroke-width="7" fill="none" stroke-linecap="round"/>
-    <path class="rd-gun__trig" d="M84 -54 Q98 -30 118 -32" stroke="#e8b04a" stroke-width="8" fill="none" stroke-linecap="round"/>
-    <path d="M170 -10 Q210 30 260 -40 T330 -260" stroke="#141518" stroke-width="15" fill="none" stroke-linecap="round"/>
-    <circle class="rd-gun__drop" cx="-2" cy="10" r="6" fill="#e8b04a"/></g></g>`;
-const spot = (part, x, y, r) => `<g class="rd-ctl" data-part="${part}">
-    <circle class="rd-ring" cx="${x}" cy="${y}" r="${Math.round(r * 0.6)}"/>
-    <circle class="rd-prog" cx="${x}" cy="${y}" r="${Math.round(r * 0.6)}" transform="rotate(-90 ${x} ${y})" pathLength="100" stroke-dasharray="0 100"/>
-    <circle class="rd-hot" data-part="${part}" cx="${x}" cy="${y}" r="${r}"/></g>`;
-const CONTROLS = GUN + spot('fuel', 600, 190, 125)
-  + spot('throttle', 728, 262, 96);
+// The fuel cap (photo coordinates): drop the pump nozzle on it to check in. The ring pulses while the week's
+// check-in is open; the inner ring fills while the tank fills.
+const CAP_X = 604, CAP_Y = 206;
+const CONTROLS = `<g class="rd-cap"><circle class="rd-ring" cx="${CAP_X}" cy="${CAP_Y}" r="62"/>
+    <circle class="rd-prog" cx="${CAP_X}" cy="${CAP_Y}" r="62" transform="rotate(-90 ${CAP_X} ${CAP_Y})" pathLength="100" stroke-dasharray="0 100"/>
+    <circle class="rd-capdot" cx="${CAP_X}" cy="${CAP_Y}" r="20" fill="transparent"/></g>`;
+
+// The gas pump by the road (its own SVG, 80×168) and the nozzle on its hose (58×46; the spout tip is at 4,42 and
+// the hose joins at 54,30)
+const PUMP = `<svg class="rd-pump__svg" viewBox="0 0 80 168" aria-hidden="true">
+    <rect x="4" y="156" width="66" height="12" rx="3" fill="#14261f"/>
+    <rect x="8" y="16" width="56" height="144" rx="9" fill="#1f6b45" stroke="#0f3a25" stroke-width="2"/>
+    <rect x="8" y="16" width="14" height="144" rx="7" fill="#2a8457" opacity=".6"/>
+    <rect x="4" y="4" width="64" height="20" rx="7" fill="#e8b04a" stroke="#8a6416" stroke-width="2"/>
+    <rect x="15" y="32" width="42" height="34" rx="5" fill="#0d1813" stroke="#0a120e" stroke-width="2"/>
+    <rect x="8" y="104" width="56" height="10" fill="#f2ecdc"/>
+    <rect x="62" y="56" width="14" height="40" rx="4" fill="#14261f"/>
+    <circle cx="66" cy="124" r="6" fill="#14261f"/></svg>`;
+const NOZZLE = `<svg viewBox="0 0 58 46" aria-hidden="true">
+    <path d="M4 42 L16 26" stroke="#c9ced4" stroke-width="5" stroke-linecap="round"/><path d="M5 40 L15 27" stroke="#fff" stroke-width="1.4" opacity=".6"/>
+    <path d="M13 29 L33 11 Q39 6 44 11 L48 16 Q51 21 46 24 L25 37Z" fill="#e8b04a" stroke="#6b4e00" stroke-width="2"/>
+    <path d="M43 13 L54 30" stroke="#1a1d20" stroke-width="9" stroke-linecap="round"/>
+    <path d="M27 29 Q33 35 41 32" stroke="#8a9099" stroke-width="3" fill="none" stroke-linecap="round"/>
+    <circle class="rd-nozzle__drop" cx="3" cy="45" r="2.6" fill="#e8b04a"/></svg>`;
+const NOZ = { w: 58, h: 46, tip: [4, 42], hose: [54, 30] };
 const bikeSvg = (controls) => BIKE.replace('%%CONTROLS%%', controls ? CONTROLS : '');
 
 const xOf = (v, target) => START + Math.max(0, Math.min(1, target > 0 ? v / target : 0)) * LEN;
@@ -102,7 +111,7 @@ function nice(c) {
  * The scene. `fmt(cents)` formats money. `acts` is the action buttons' HTML; `board` the billboard's face.
  * Balance and goal come from Money; the road only draws them.
  */
-export function roadScene({ name, have, target, fmt, acts, sub, controls = false, board = '' }) {
+export function roadScene({ name, have, target, fmt, acts, sub, controls = false, board = '', pump = null }) {
   const marks = [0.25, 0.5, 0.75].map((f) => nice(target * f)).filter((c, i, a) => c > 0 && c < target && a.indexOf(c) === i);
   const signs = marks.map((c) => `<div class="rd-sign" style="left:${xOf(c, target)}px"><b>${esc(fmt(c))}</b><i></i></div>`).join('')
     + `<div class="rd-sign rd-sign--goal" style="left:${xOf(target, target) + 60}px"><b>${esc(fmt(target))} · ${esc(name)}</b><i></i></div>`;
@@ -118,13 +127,15 @@ export function roadScene({ name, have, target, fmt, acts, sub, controls = false
       <div class="rd-gravel"></div><div class="rd-ground"></div>
       ${signs}
     </div>
-    <div class="rd-bikewrap">${bikeSvg(controls)}</div>
-    ${controls ? '<div class="rd-meter"><b></b><i><u></u></i></div>' : ''}
+    ${controls && pump ? `<div class="rd-pump${pump.done ? ' is-done' : ''}">${PUMP}<span class="rd-pump__screen"><b>${esc(pump.title)}</b><small>${esc(pump.sub)}</small></span></div>` : ''}
+    <div class="rd-bikewrap${controls && pump ? ' has-pump' : ''}${controls && pump && !pump.done ? ' is-open' : ''}">${bikeSvg(controls)}</div>
+    ${controls && pump ? `<svg class="rd-hose" aria-hidden="true"><path d=""/></svg>
+    <button class="rd-nozzle${pump.done ? ' is-done' : ''}" aria-label="${esc(pump.done ? `Checked in this week. Next opens ${pump.sub}` : 'Weekly check-in: drag the nozzle to the tank')}">${NOZZLE}</button>` : ''}
     <div class="sc-head">
       <div class="sc-kicker">Money · ${esc(name)}</div>
       <div class="sc-big rd-big" data-testid="road-have">${esc(fmt(have))}</div>
       <div class="sc-sub rd-sub">${sub ?? (have >= target ? 'You made it. Go get it.' : `${pct}% there · ${esc(fmt(target - have))} to go`)}</div>
-      ${controls ? '<div class="rd-howto"><span><b>Hold gas cap</b> paycheck</span><span><b>Twist throttle</b> check-in</span></div>' : ''}
+      ${controls && pump ? `<div class="rd-howto"><span>${pump.done ? `<b>Checked in</b> next opens ${esc(pump.sub)}` : '<b>Drag the nozzle</b> to the tank to check in'}</span><div class="rd-meter"><b></b><i><u></u></i></div></div>` : ''}
     </div>
     <div class="rd-trip"><div class="rd-trip__bar"><i class="rd-trip__done" style="width:${pct}%"></i>${marks.map((c) => `<b class="rd-trip__tick" style="left:${(c / target) * 100}%"></b>`).join('')}</div>
       <div class="rd-trip__lb"><span>${esc(fmt(0))}</span>${marks.length ? `<span>${esc(fmt(marks[Math.floor(marks.length / 2)]))}</span>` : ''}<span>${esc(fmt(target))}</span></div></div>
@@ -195,11 +206,11 @@ export function mountRoad(root, active) {
       if (!scene.isConnected) { clearInterval(iv); return; }
       if (!scene.closest('.pg')?.classList.contains('is-active') || document.hidden) return;
       tick++;
-      if (scene.querySelector('.rd-bikewrap.is-riding') || rev > 0.6) { puff(scene, true); puff(scene, true); } else if (rev > 0.05 ? tick % 3 === 0 : tick % 14 === 0) puff(scene, rev > 0.3);
+      if (scene.querySelector('.rd-bikewrap.is-riding')) { puff(scene, true); puff(scene, true); } else if (tick % 14 === 0) puff(scene, false);
     }, 70);
     timers.push(iv);
   }
-  const ro = new ResizeObserver(() => { fitBoard(scene); if (!scene.querySelector('.is-riding') && !pending) place(scene, have, false); });
+  const ro = new ResizeObserver(() => { fitBoard(scene); parkNozzle(scene); if (!scene.querySelector('.is-riding') && !pending) place(scene, have, false); });
   ro.observe(scene);
   ro.observe(scene.querySelector('.sc-head'));
   fitBoard(scene);
@@ -228,53 +239,109 @@ export function showRoad() {
   setTimeout(() => ride(scene, from, to), 250);
 }
 
-// ---- The bike's controls ----
-let rev = 0; // 0–1 while the throttle is twisted (more smoke)
-/** Hold the gas cap → onFuel(); drag the right grip down to the redline → onThrottle(). */
-export function bindBike(root, { onFuel, onThrottle }) {
+// ---- The gas pump: drag the nozzle to the tank ----
+const rel = (scene, r) => { const o = scene.getBoundingClientRect(); return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }; };
+// Where the nozzle hangs on the pump (top-left corner, scene px)
+function homeOf(scene) {
+  const p = rel(scene, scene.querySelector('.rd-pump').getBoundingClientRect());
+  const k = p.w / 80;
+  return { x: p.x + 50 * k, y: p.y + 58 * k };
+}
+function setNozzle(scene, x, y) {
+  const n = scene.querySelector('.rd-nozzle');
+  n.style.transform = `translate(${x}px, ${y}px)`;
+  n._at = { x, y };
+  // The hose: from the pump's outlet, sagging under its own weight, to the back of the handle
+  const p = rel(scene, scene.querySelector('.rd-pump').getBoundingClientRect());
+  const k = p.w / 80, sc = n.offsetWidth / NOZ.w;
+  const x1 = p.x + 66 * k, y1 = p.y + 124 * k;
+  const x2 = x + NOZ.hose[0] * sc, y2 = y + NOZ.hose[1] * sc;
+  const sag = Math.max(y1, y2) + 30 + Math.hypot(x2 - x1, y2 - y1) * 0.18;
+  scene.querySelector('.rd-hose path').setAttribute('d', `M${x1.toFixed(1)} ${y1.toFixed(1)} C${(x1 + 10).toFixed(1)} ${sag.toFixed(1)} ${(x2 + 20).toFixed(1)} ${(sag - 10).toFixed(1)} ${x2.toFixed(1)} ${y2.toFixed(1)}`);
+}
+/** Hang the nozzle back on the pump (no animation), e.g. after a resize. */
+function parkNozzle(scene) {
+  const n = scene.querySelector('.rd-nozzle');
+  if (!n || n._busy) return;
+  const h = homeOf(scene);
+  setNozzle(scene, h.x, h.y);
+}
+function tween(scene, to, ms, done) {
+  const n = scene.querySelector('.rd-nozzle');
+  const from = { ...(n._at || to) }, t0 = performance.now();
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = (now) => {
+    const p = reduce ? 1 : Math.min(1, (now - t0) / ms), e = 1 - Math.pow(1 - p, 3);
+    setNozzle(scene, from.x + (to.x - from.x) * e, from.y + (to.y - from.y) * e);
+    if (p < 1 && scene.isConnected) requestAnimationFrame(step); else done?.();
+  };
+  requestAnimationFrame(step);
+}
+
+/** Drag the nozzle onto the fuel cap → the tank fills → onFuel(). While the week is done, a tap → onLocked(). */
+export function bindBike(root, { onFuel, onLocked }) {
   const scene = root.querySelector('.sc-money');
-  const wrap = scene?.querySelector('.rd-bikewrap');
-  const meter = scene?.querySelector('.rd-meter');
-  if (!meter) return;
+  const n = scene?.querySelector('.rd-nozzle');
+  if (!n) return;
+  const wrap = scene.querySelector('.rd-bikewrap');
+  const meter = scene.querySelector('.rd-meter');
+  const prog = scene.querySelector('.rd-cap .rd-prog');
   const show = (k, label) => {
     meter.classList.toggle('is-on', k > 0);
     meter.querySelector('b').textContent = label;
     meter.querySelector('u').style.width = `${Math.min(100, k * 100)}%`;
+    prog.setAttribute('stroke-dasharray', `${k * 100} 100`);
   };
-  for (const hit of scene.querySelectorAll('.rd-hot')) {
-    // iOS: keep the page (and the pager) from scrolling while a finger works the bike
-    hit.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    hit.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      const part = hit.dataset.part;
-      const ctl = hit.closest('.rd-ctl'), prog = ctl.querySelector('.rd-prog');
-      const y0 = e.clientY, t0 = performance.now();
-      let k = 0, raf = 0, over = false;
-      const set = (v) => { k = Math.max(0, Math.min(1, v)); prog.setAttribute('stroke-dasharray', `${k * 100} 100`); };
-      const stop = (fire) => {
-        if (over) return;
-        over = true;
-        cancelAnimationFrame(raf);
-        removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
-        wrap.classList.remove('is-fueling', 'is-revving');
-        rev = 0; set(0); show(0, '');
-        if (fire) { navigator.vibrate?.(15); setTimeout(fire, 120); }
-      };
-      const move = (ev) => {
-        if (part !== 'throttle') return;
-        set((ev.clientY - y0) / 110);
-        rev = k;
-        wrap.classList.toggle('is-revving', k > 0.05);
-        show(k, k >= 1 ? 'REDLINE' : 'REV');
-        if (k >= 1) stop(onThrottle);
-      };
-      const up = () => stop(null);
-      if (part === 'fuel') {
-        wrap.classList.add('is-fueling');
-        const loop = (now) => { set((now - t0) / 1100); show(k, k >= 1 ? 'FULL' : 'FUEL'); if (k >= 1) stop(onFuel); else raf = requestAnimationFrame(loop); };
-        raf = requestAnimationFrame(loop);
-      }
-      addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    });
-  }
+  requestAnimationFrame(() => parkNozzle(scene));
+  // iOS: keep the page (and the pager) from scrolling while a finger holds the nozzle
+  n.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  n.addEventListener('click', (e) => e.preventDefault());
+  n.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (n.classList.contains('is-done')) { onLocked?.(); return; }
+    if (n._busy) return;
+    if (!n._at) parkNozzle(scene);
+    n._busy = true;
+    const sc = n.offsetWidth / NOZ.w;
+    const o = scene.getBoundingClientRect();
+    const grab = { x: e.clientX - o.left - n._at.x, y: e.clientY - o.top - n._at.y };
+    let docked = false;
+    scene.classList.add('is-pumping');
+    const capAt = () => { const r = rel(scene, scene.querySelector('.rd-capdot').getBoundingClientRect()); return { x: r.x + r.w / 2, y: r.y + r.h / 2 }; };
+    const end = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up);
+    };
+    const back = () => tween(scene, homeOf(scene), 380, () => { n._busy = false; scene.classList.remove('is-pumping', 'is-near'); });
+    const move = (ev) => {
+      if (docked) return;
+      const x = ev.clientX - o.left - grab.x, y = ev.clientY - o.top - grab.y;
+      setNozzle(scene, x, y);
+      const cap = capAt(), d = Math.hypot(x + NOZ.tip[0] * sc - cap.x, y + NOZ.tip[1] * sc - cap.y);
+      scene.classList.toggle('is-near', d < 70);
+      if (d < 30) dock(cap);
+    };
+    const up = () => { end(); if (!docked) back(); };
+    const dock = (cap) => {
+      docked = true;
+      end();
+      navigator.vibrate?.(12);
+      tween(scene, { x: cap.x - NOZ.tip[0] * sc, y: cap.y - NOZ.tip[1] * sc }, 120, () => {
+        wrap.classList.add('is-fueling'); n.classList.add('is-fueling');
+        const t0 = performance.now();
+        const fill = (now) => {
+          const k = Math.min(1, (now - t0) / 1500);
+          show(k, k >= 1 ? 'FULL' : 'FUELING');
+          if (k < 1 && scene.isConnected) return requestAnimationFrame(fill);
+          navigator.vibrate?.(20);
+          setTimeout(() => {
+            wrap.classList.remove('is-fueling'); n.classList.remove('is-fueling'); show(0, '');
+            back();
+            onFuel?.();
+          }, 250);
+        };
+        requestAnimationFrame(fill);
+      });
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  });
 }
