@@ -14,7 +14,7 @@ import * as Journal from './screens/journal.js';
 import * as Habits from './screens/habits.js';
 import * as Profile from './screens/profile.js';
 import { recheckJournal } from './journal/autocheck.js';
-import { resetDec2026 } from './reset.js';
+import { resetDec2026, resetMoneyDec2026 } from './reset.js';
 import { recheckMoney } from './money/autocheck.js';
 import { migrate22 } from './migrate.js';
 import { retireHabits } from './retire.js';
@@ -48,6 +48,7 @@ function boot() {
   retireHabits(); // Nov 27, 2026: no Habits section; fast food moves to Food (once)
   H.seedHabitsTab(); // Dec 2026: Habits is back as its own tab, starting fresh with the four auto habits (once)
   resetDec2026(); // Dec 16, 2026: old habits, meals and water log wiped (once); goals, saved foods, weight kept
+  resetMoneyDec2026(); // Dec 17, 2026: Money starts over from today's balances; first check-in next week (once)
   reloadFood(); // Food keeps its data in memory: re-read it after the launch wipe and upgrades
   if (foundSchema === 1) R.awardPastPerfectDays();
   Food.recheckToday();
@@ -64,7 +65,7 @@ function boot() {
     if (id === 'journal') Journal.render(rootOf(id), refresh, othersChanged);
     else SCREENS[id].render(rootOf(id), refresh);
   };
-  // A sub-page (a Food form, Money's payday) holds the pager still and hides the dots.
+  // A sub-page (a Food form, a Money page) holds the pager still and hides the dots.
   // Closing one that Settings opened goes back to Settings.
   let backTo = null;
   const lock = () => {

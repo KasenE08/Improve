@@ -1,17 +1,18 @@
-// Money: the road is the page. The bike logs paychecks (gas cap) and check-ins (throttle); the billboard is the
-// balance graph. Everything else (this week, accounts, paycheck split, cash back, history) opens from Settings.
+// Money: the road is the page. The weekly check-in is the gas pump: drag its nozzle to the bike's tank, the tank
+// fills, and you type each balance. Once a week (Mon–Sun), any day that week. The billboard is the balance graph.
+// Everything else (this week, accounts, cash back, history) opens from Settings.
 import * as L from '../money/logic.js';
 import * as M from '../money/store.js';
 import { recheckMoney } from '../money/autocheck.js';
 import * as Stats from '../stats.js';
 import { celebrate } from './today.js';
-import { dayKey, fromDayKey, periodRange } from '../dates.js';
+import { dayKey, fromDayKey, periodRange, addDays } from '../dates.js';
 import { esc, icon, toast, sheet, pageTop } from '../ui.js';
 import { roadScene, mountRoad, showRoad, bindBike } from '../scenes/road.js';
 
 const KIND = { expense: 'Expense', income: 'Paycheck', saving: 'To savings', transfer: 'Move' };
 
-// page: null = the road; 'payday' (the gas cap, or Settings), 'week', 'accounts', 'history', 'settings' (from Settings)
+// page: null = the road; 'week', 'accounts', 'history', 'settings' (from Settings)
 const ui = { page: null, month: dayKey().slice(0, 7) };
 let ctx;
 const rerender = () => ctx.refresh();
@@ -46,8 +47,7 @@ export function render(root, refresh) {
   const s = M.getState();
   const PAGES = {
     settings: () => nav('Cash back & currency') + settings(s),
-    payday: () => nav('Payday') + paydayPage(s),
-    week: () => nav('This week') + (s.accounts?.length ? `${weekPanel(s)}${checkinPanel(s)}${paydayTotalsBox(s)}` : accountsPanel(s)),
+    week: () => nav('This week') + (s.accounts?.length ? `${weekPanel(s)}${checkinPanel(s)}` : accountsPanel(s)),
     accounts: () => nav('Accounts') + accountsPanel(s),
     history: () => nav('History') + history(s),
   };
@@ -56,7 +56,7 @@ export function render(root, refresh) {
     : `<div class="screen money">${scene(s)}</div>`;
   if (!ui.page) {
     mountRoad(root, !!root.closest('.pg')?.classList.contains('is-active'));
-    bindBike(root, { onFuel: () => openPage('payday'), onThrottle: () => openCheckin() });
+    bindBike(root, { onFuel: () => openCheckin(), onLocked: () => toast(`Checked in this week · next opens ${nextOpen()}`) });
   }
   // Settings: put back anything typed before switching pay schedule or saving mode
   if (ui.page === 'settings' && ui.typed) {
@@ -67,25 +67,27 @@ function keepTyped() {
   ui.typed = { ...(ui.typed || {}) };
   for (const el of ctx.root.querySelectorAll('.money input[id]')) ui.typed[el.id] = el.value;
 }
-/** A page (Payday, or one opened from Settings) is open: the shell hides the dots and stops page swipes. */
+/** A page opened from Settings is open: the shell hides the dots and stops page swipes. */
 export const inPage = () => !!ui.page;
 /** The Money page came into view: the bike rides if the balance changed. */
 export const onShow = () => showRoad();
 
-// The road: the savings goal as a trip. The bike is the controls: hold the gas cap to log a paycheck, twist the
-// throttle for the Sunday check-in. The billboard shows each balance over time (tap it for the full graph).
+// The road: the savings goal as a trip. The gas pump is the weekly check-in (drag the nozzle to the tank).
+// The billboard shows each balance over time (tap it for the full graph).
 function scene(s) {
   const g = s.settings.goal;
   const have = L.balances(s)[g.account] ?? 0;
   const setup = !!s.accounts?.length;
   const acts = setup ? '' : '<button class="sc-btn sc-btn--main" data-m="acct-setup">Set up accounts</button>';
-  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts, controls: setup, board: setup ? billboard(s) : '' });
+  const done = L.checkedInWeek(s);
+  const pump = { done, title: done ? 'DONE' : 'READY', sub: done ? nextOpen(true) : 'This week' };
+  return roadScene({ name: g.name, have, target: g.target, fmt: (c) => money(s, c), acts, controls: setup, pump, board: setup ? billboard(s) : '' });
 }
 
 // The billboard: one row per account (Apple Cash rides with Spend), its line across every check-in and where it is now
 function billboard(s) {
   const series = L.balanceSeries(s, undefined, { withNow: false, combine: true }).filter((x) => x.points.length);
-  if (!series.length || L.checkins(s).length < 1) return '<span class="bb-title">Balances</span><span class="bb-empty">Your first Sunday check-in starts the graph</span>';
+  if (!series.length || L.checkins(s).length < 1) return '<span class="bb-title">Balances</span><span class="bb-empty">Your first check-in starts the graph</span>';
   const pts = series.flatMap((x) => x.points);
   const t = (p) => new Date(p.at).getTime();
   const t0 = Math.min(...pts.map(t)), t1 = Math.max(...pts.map(t), t0 + 86400000);
@@ -115,7 +117,7 @@ function openGraph() {
 export const reset = () => { ui.page = null; ui.month = today().slice(0, 7); };
 
 function openPage(page) {
-  ui.page = page; ui.cbAcct = null; ui.split = null; ui.typed = null; ui.pd = null;
+  ui.page = page; ui.cbAcct = null; ui.typed = null;
   rerender();
   pageTop(ctx.root);
 }
@@ -132,39 +134,36 @@ const monthNav = () => `<div class="mon-nav"><button class="food-back" data-m="m
   <span class="mon-nav__title">${esc(L.monthLabel(ui.month))}</span>
   <button class="food-back" data-m="month" data-dir="1" aria-label="Next month" ${ui.month >= today().slice(0, 7) ? 'disabled' : ''}>${icon('next')}</button></div>`;
 
-const isSunday = () => fromDayKey(today()).getDay() === 0;
+// The Monday the next week's check-in opens ("Mon, Dec 21"; short: "Mon 12/21")
+function nextOpen(short = false) {
+  const d = addDays(fromDayKey(periodRange('weekly')[1]), 1);
+  return short ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getMonth() + 1}/${d.getDate()}` : shortDate(dayKey(d));
+}
+// "Checking −$62.10 · Savings +$40.00": how each account moved since the check-in before
+const changeText = (s, r) => Object.entries(r.change).map(([id, v]) => `${acctName(s, id)} ${v >= 0 ? '+' : '−'}${money(s, Math.abs(v))}`).join(' · ');
 
-// This week: the two money jobs as tick boxes. Tap one to do it (check-in sheet / Payday page).
+// This week: the check-in as a tick box (tap it to check in, any day of the week, once)
 function weekPanel(s) {
   const [ws, we] = periodRange('weekly');
   const ci = L.checkins(s).filter((e) => !e.source && e.date >= ws && e.date <= we).pop();
-  const paid = thisWeekPaydays(s);
-  const sunday = isSunday();
-  const row = (done, m, page, title, sub, wait = false) => `<button class="mon-week__row${done ? ' is-done' : ''}${wait ? ' is-wait' : ''}" data-m="${m}"${page ? ` data-page="${page}"` : ''}>
+  const done = L.checkedInWeek(s);
+  const sub = ci ? `Done ${shortDate(ci.date)} · next opens ${nextOpen()}` : done ? `Done for this week · next opens ${nextOpen()}` : `Open any day until ${shortDate(we)}`;
+  return box('This week', `<button class="mon-week__row${done ? ' is-done' : ''}" data-m="checkin">
       <span class="imp-check${done ? ' is-on' : ''}">${icon('check')}</span>
-      <span class="mon-row__mid"><span class="mon-week__title">${title}</span><span class="mon-row__sub">${esc(sub)}</span></span>${icon('next', 'mon-row__go')}</button>`;
-  // The check-in opens on Sunday only; a paycheck can be logged any day (as many as come in)
-  const ciSub = ci ? `Done ${shortDate(ci.date)}` : sunday ? 'Today' : `Opens ${shortDate(we)}`;
-  const paySub = paid.length
-    ? paid.map((e) => `${shortDate(e.date).replace(/,.*/, '')} ${money(s, e.amount)}`).join(' · ') + ' · tap to log another'
-    : `Any day · ${paydayRule(s)}`;
-  return box('This week', `${row(!!ci, 'checkin', '', 'Sunday check-in', ciSub, !ci && !sunday)}${row(paid.length > 0, 'page', 'payday', 'Log a paycheck', paySub)}`,
-    `${(ci ? 1 : 0) + (paid.length ? 1 : 0)}/2`);
+      <span class="mon-row__mid"><span class="mon-week__title">Weekly check-in</span><span class="mon-row__sub">${esc(sub)}</span></span>${icon('next', 'mon-row__go')}</button>`, `${done ? 1 : 0}/1`);
 }
 
-// The weekly check-in: what you spent and saved, worked out from your bank balances
+// The last check-in: how each account moved since the one before (or since the starting balances)
 function checkinPanel(s) {
   const last = L.lastCheckin(s);
   if (!last) return '';
   const r = L.checkinResult(s, last);
-  const saved = r.change.savings ?? 0;
-  const spent = L.weekSpent(s, new Date(last.at));
+  const ids = Object.keys(r.change);
+  const total = ids.reduce((t, id) => t + r.change[id], 0);
+  const cell = (label, v) => `<div><span>${esc(label)}</span><b class="${v >= 0 ? 'mon-in' : 'mon-over'}">${v >= 0 ? '+' : '−'}${money(s, Math.abs(v))}</b></div>`;
   return box('Last check-in', `<div class="mon-stack">
-      <div class="mon-ci__stats">
-        <div><span>Spent that week</span><b>${money(s, spent)}</b></div>
-        <div><span>${esc(acctName(s, 'savings'))}</span><b class="${saved >= 0 ? 'mon-in' : 'mon-over'}">${saved >= 0 ? '+' : '−'}${money(s, Math.abs(saved))}</b></div>
-        ${r.extra ? `<div><span>Extra in</span><b class="mon-in">+${money(s, r.extra)}</b></div>` : ''}
-      </div></div>`, shortDate(last.date));
+      <div class="mon-ci__stats">${ids.map((id) => cell(acctName(s, id), r.change[id])).join('')}${ids.length > 1 ? cell('Total', total) : ''}</div>
+      <p class="mon-note">Change since the check-in before.</p></div>`, shortDate(last.date));
 }
 
 // Graph: one line per account, every check-in, all time
@@ -239,8 +238,8 @@ function accountsPanel(s) {
   const total = s.accounts.reduce((t, a) => t + (bal[a.id] || 0), 0);
   const totalRow = `<div class="mon-row mon-total"><span class="mon-row__mid"><span class="mon-row__name">Total</span></span><span class="mon-row__amt">${money(s, total)}</span></div>`;
   return box('Accounts', `${rows}${totalRow}
-    <button class="imp-btn imp-btn--secondary imp-btn--block mon-update" data-m="update-bal">${icon('bank')}Update balances</button>
-    ${paydayRow(s)}${cashbackRow(s)}`, `<button class="mon-link" data-m="acct-add" aria-label="Add account">${icon('plus')}Add</button>`);
+    <p class="mon-note">Balances change at your weekly check-in (the gas pump).</p>
+    ${cashbackRow(s)}`, `<button class="mon-link" data-m="acct-add" aria-label="Add account">${icon('plus')}Add</button>`);
 }
 
 function openAccountSetup() {
@@ -276,9 +275,6 @@ function openAccount(id) {
   sheet.open({
     title: a.name,
     body: `<div class="mon-pay"><span class="imp-label">Balance in Improve</span><b>${money(s, bal)}</b></div>
-      <label class="imp-field"><span class="imp-label">Match my bank: real balance</span><span class="food-unit"><input class="imp-input" id="a-real" inputmode="decimal" placeholder="${(bal / 100).toFixed(2)}"><span>${esc(s.settings.currency)}</span></span></label>
-      <p class="mon-note">Adds a correction for the difference (like a fee or something you forgot to log). It doesn't count as spending or saving.</p>
-      <button class="imp-btn imp-btn--primary imp-btn--block" id="a-match">Match</button>
       <label class="imp-field"><span class="imp-label">Name</span><input class="imp-input" id="a-name" maxlength="24" value="${esc(a.name)}"></label>
       <button class="imp-btn imp-btn--secondary imp-btn--block" id="a-rename">Save name</button>
       ${builtIn ? '' : `<button class="imp-btn imp-btn--danger imp-btn--block" id="a-del">${icon('trash')}Delete account</button>`}`,
@@ -286,16 +282,6 @@ function openAccount(id) {
       b.onclick = (ev) => {
         const t = ev.target.closest('button');
         if (!t) return;
-        if (t.id === 'a-match') {
-          const real = L.toCents(b.querySelector('#a-real').value);
-          if (Number.isNaN(real)) return toast('Enter the real balance');
-          const diff = real - L.balances(M.getState())[id];
-          sheet.close();
-          if (!diff) return toast('Already matches');
-          M.upsertEntry({ kind: 'adjust', account: id, amount: diff, note: '', date: today() });
-          rerender();
-          toast(`${a.name} matched (${diff > 0 ? '+' : ''}${money(s, diff)})`);
-        }
         if (t.id === 'a-rename') {
           const name = b.querySelector('#a-name').value.trim() || a.name;
           M.saveAccounts(M.getState().accounts.map((x) => (x.id === id ? { ...x, name } : x)));
@@ -328,19 +314,6 @@ function openAddAccount() {
       };
     },
   });
-}
-
-// "Spend 40% up to $200 · Save 40% · Invest 20%"
-function paydayRule(s) {
-  const pd = s.settings.payday;
-  const inv = L.investingId(s);
-  return `${acctName(s, 'checking')} ${pd.pct.checking}% up to ${money(s, pd.cap)} · ${acctName(s, 'savings')} ${pd.pct.savings}%${inv ? ` · ${acctName(s, inv)} ${pd.pct.investing}%` : ''}`;
-}
-
-// One line under the accounts: how a paycheck splits (opens the Payday page)
-function paydayRow(s) {
-  return `<button class="mon-row mon-payrow" data-m="page" data-page="payday">${icon('cash', 'mon-row__icon')}
-    <span class="mon-row__mid"><span class="mon-row__name">Paycheck split</span><span class="mon-row__sub">${esc(paydayRule(s))}</span></span>${icon('next', 'mon-row__go')}</button>`;
 }
 
 // Card cash back: the estimate for this month so far, and a quick "Log" for the deposit when it lands
@@ -395,15 +368,15 @@ function openCashback(e = null) {
   });
 }
 
-// Sunday check-in: type what the bank shows for each account (filled in with what Improve expects)
+// Weekly check-in: type what the bank shows for each account (filled in with what Improve has). Once a week.
 function openCheckin(e = null, source = e?.source || null) {
-  if (!e && !source && !isSunday()) return toast(`The check-in opens on Sunday (${shortDate(periodRange('weekly')[1])})`);
+  if (!e && L.checkedInWeek(M.getState())) return toast(`Checked in this week · next opens ${nextOpen()}`);
   const s = M.getState();
   const exp = e ? e.balances : L.balances(s);
   const upd = source === 'update';
   sheet.open({
     title: e ? (source ? 'Edit balances' : 'Edit check-in') : upd ? 'Update balances' : 'Weekly check-in',
-    body: `<p class="mon-note">${upd ? 'Open Greenlight and type each balance. This re-syncs Improve with your bank (it isn\'t your Sunday check-in).' : `Open your bank app${L.joinedTo(s, 'checking').length ? ' and Wallet' : ''} and type each balance. Improve works out what you spent and saved this week.`}</p>
+    body: `<p class="mon-note">${upd ? 'Open Greenlight and type each balance. This re-syncs Improve with your bank (it isn\'t your Sunday check-in).' : `Open your bank app${L.joinedTo(s, 'checking').length ? ' and Wallet' : ''} and type each balance. Improve shows how each one moved since your last check-in.`}</p>
       ${s.accounts.map((a) => `<label class="imp-field"><span class="imp-label">${icon(a.icon || 'cash')} ${esc(a.name)}${a.joins ? ` <small class="mon-joins">counts with ${esc(acctName(s, a.joins))}</small>` : ''}</span><span class="food-unit"><input class="imp-input" data-bal="${esc(a.id)}" inputmode="decimal" placeholder="${e || L.known(s, a.id) ? ((exp[a.id] ?? 0) / 100).toFixed(2) : 'Type it (Wallet app)'}" value="${e && a.id in e.balances ? e.balances[a.id] / 100 : ''}"><span>${esc(s.settings.currency)}</span></span></label>`).join('')}
       <p class="mon-note">Leave one blank if it hasn't changed.</p>
       <p class="food-err" id="ci-err"></p>
@@ -427,7 +400,7 @@ function openCheckin(e = null, source = e?.source || null) {
           sheet.close();
           changed(() => M.upsertEntry(entry), [entry.date]);
           const saved = M.getState().entries.find((x) => x.kind === 'checkin' && x.date === entry.date && (!e || x.id === e.id));
-          if (saved) toast(upd ? 'Balances updated' : `Spent ${money(s, L.weekSpent(M.getState(), new Date(saved.at)))} this week`);
+          if (saved) toast(upd ? 'Balances updated' : `Checked in · ${changeText(M.getState(), L.checkinResult(M.getState(), saved)) || 'no change'}`);
         }
         if (t.id === 'ci-del' && confirm('Delete this check-in?')) { sheet.close(); changed(() => M.deleteEntry(e.id), [e.date]); toast('Deleted'); }
       };
@@ -482,9 +455,8 @@ function history(s) {
     }
     if (e.kind === 'checkin') {
       const r = L.checkinResult(s, e);
-      const sav = r.change.savings;
       return `<button class="mon-row" data-m="edit" data-id="${e.id}">${icon('check', 'mon-row__icon mon-k-checkin')}
-        <span class="mon-row__mid"><span class="mon-row__name">Check-in</span><span class="mon-row__sub">${esc([`Spent ${money(s, r.spent)}`, sav != null ? `Savings ${sav >= 0 ? '+' : '−'}${money(s, Math.abs(sav))}` : '', r.extra ? `Extra +${money(s, r.extra)}` : ''].filter(Boolean).join(' · '))}</span></span>
+        <span class="mon-row__mid"><span class="mon-row__name">Check-in</span><span class="mon-row__sub">${esc(changeText(s, r) || 'No change')}</span></span>
         <span class="mon-row__amt">${money(s, checkinTotal(s, e))}</span></button>`;
     }
     const ic = { income: 'bank', saving: 'piggy', transfer: 'bank', adjust: 'scroll', cashback: 'star' }[e.kind] || c?.icon || 'cash';
@@ -502,7 +474,7 @@ function history(s) {
 }
 
 
-// Settings: cash back and currency (paychecks are logged any day, so there's no pay schedule)
+// Settings: cash back and currency
 function settings(s) {
   return `${cashbackBox(s)}
     ${box('Other', `<div class="mon-stack">
@@ -524,277 +496,9 @@ function cashbackBox(s) {
   </div>`);
 }
 
-// ---------- Payday ----------
-// Any day a paycheck comes in: type it and the Spend (checking) balance; Improve says how much goes where in Greenlight.
-const thisWeekPaydays = (s) => { const [a, b] = periodRange('weekly'); return L.paydays(s).filter((e) => e.date >= a && e.date <= b); };
-
-// What's typed on the Payday page (kept across re-renders), with the defaults filled in
-function paydayInputs(s) {
-  const pd = s.settings.payday;
-  const amtRaw = ui.pd?.['pd-amt'] ?? String(pd.last / 100);
-  const balRaw = ui.pd?.['pd-bal'] ?? String((L.balances(s).checking ?? 0) / 100);
-  return { amtRaw, balRaw, amount: L.toCents(amtRaw || '0'), bal: L.toCents(balRaw || '0') };
-}
-
-function paydayResult(s) {
-  const { amount, bal } = paydayInputs(s);
-  if (!(amount > 0) || Number.isNaN(bal)) return null;
-  const extra = L.withJoined(s, 'checking') - (L.balances(s).checking ?? 0); // Apple Cash counts toward the cap
-  const r = L.paydaySplit(amount, bal + extra, s.settings.payday);
-  const inv = L.investingId(s);
-  return { amount, bal, extra, r, inv, capped: r.checking < Math.round((amount * s.settings.payday.pct.checking) / 100) };
-}
-
-function paydayCards(s) {
-  const x = paydayResult(s);
-  if (!x) return '<p class="mon-empty">Type your paycheck and Spend balance.</p>';
-  const bal = L.balances(s);
-  const card = (id, kind, amt, after) => `<div class="mon-pdcard mon-pdcard--${kind}"><span class="mon-pdcard__name">${esc(acctName(s, id))}</span>
-    <b class="mon-pdcard__amt${money(s, amt).length > 7 ? ' is-long' : ''}">${money(s, amt)}</b><span class="mon-pdcard__after">→ ${money(s, after)}</span></div>`;
-  const invBal = x.inv ? bal[x.inv] ?? 0 : 0;
-  const savAmt = x.r.savings + (x.inv ? 0 : x.r.investing);
-  const cards = card('checking', 'chk', x.r.checking, x.bal + x.r.checking) + card('savings', 'sav', savAmt, (bal.savings ?? 0) + savAmt)
-    + (x.inv ? card(x.inv, 'inv', x.r.investing, invBal + x.r.investing) : '');
-  const to = [`${money(s, savAmt)} to ${acctName(s, 'savings')}`, x.inv ? `${money(s, x.r.investing)} to ${acctName(s, x.inv)}` : ''].filter(Boolean).join(' and ');
-  const line = `${x.r.checking ? `Keep ${money(s, x.r.checking)} in ${acctName(s, 'checking')}, move` : 'Move'} ${to}.`;
-  const joined = L.joinedTo(s, 'checking').map((a) => a.name).join(' + ');
-  const cap = x.capped ? ` ${acctName(s, 'checking')}${joined ? ` + ${joined}` : ''} is capped at ${money(s, s.settings.payday.cap)}${x.extra ? ` (${joined} has ${money(s, x.extra)})` : ''}, so the rest goes to ${acctName(s, 'savings')}${x.inv ? ` and ${acctName(s, x.inv)}` : ''}.` : '';
-  return `<div class="mon-pdcards">${cards}</div><p class="mon-pdline">${esc(line + cap)}</p>`;
-}
-
-function paydayTotalsBox(s) {
-  const x = paydayResult(s);
-  const t = L.paydayTotals(s, x?.r);
-  const inv = L.investingId(s);
-  return box('Totals', `<div class="mon-pdtot">
-      <div><span>Total saved</span><b>${money(s, t.saved)}</b></div>
-      ${inv ? `<div><span>Total invested</span><b>${money(s, t.invested)}</b></div>` : ''}
-    </div>
-    <p class="imp-label mon-pdtot__h">A year from now at this pace</p>
-    <div class="mon-pdtot">
-      <div><span>${esc(acctName(s, 'savings'))}</span><b>${money(s, t.yearSavings)}</b></div>
-      ${inv ? `<div><span>${esc(acctName(s, inv))}</span><b>${money(s, t.yearInvesting)}</b></div>` : ''}
-    </div>
-    <p class="mon-note">${t.fromPreview ? 'Pace = this paycheck\'s split, once a week. Your logged paydays take over once you mark one done.' : `Pace = your last ${Math.min(4, t.paydays)} payday${Math.min(4, t.paydays) === 1 ? '' : 's'} (${money(s, t.pace.savings)} saved${inv ? ` · ${money(s, t.pace.investing)} invested` : ''} each), once a week for 52 weeks.`}</p>`);
-}
-
-function paydayHistory(s) {
-  const list = L.paydays(s).reverse();
-  const rows = list.map((e) => `<button class="mon-row" data-m="edit" data-id="${e.id}">${icon('cash', 'mon-row__icon mon-k-income')}
-      <span class="mon-row__mid"><span class="mon-row__name">${shortDate(e.date)} · ${money(s, e.amount)}</span><span class="mon-row__sub">${esc(e.splits.map((x) => `${acctName(s, x.account)} ${money(s, x.amount)}`).join(' · '))}</span></span></button>`).join('');
-  return box('Paydays', rows || '<p class="mon-empty">No paydays yet. Mark one done above.</p>', list.length ? `${list.length}` : '');
-}
-
-function paydaySettingsBox(s) {
-  const pd = s.settings.payday;
-  const inv = L.investingId(s);
-  const field = (id, label, v, unit) => `<label class="imp-field"><span class="imp-label">${esc(label)}</span><span class="food-unit"><input class="imp-input" id="${id}" inputmode="decimal" value="${v}"><span>${unit}</span></span></label>`;
-  return box('Split settings', `<div class="mon-stack">
-    <div class="mon-pdset">${field('ps-chk', acctName(s, 'checking'), pd.pct.checking, '%')}${field('ps-sav', acctName(s, 'savings'), pd.pct.savings, '%')}${inv ? field('ps-inv', acctName(s, inv), pd.pct.investing, '%') : ''}</div>
-    ${field('ps-cap', `${acctName(s, 'checking')} cap`, pd.cap / 100, esc(s.settings.currency))}
-    <p class="mon-note">The %s must add up to 100. ${esc(acctName(s, 'checking'))} never goes over the cap; what it can't take goes to the others in their own ratio.</p>
-    <p class="food-err" id="ps-err"></p>
-    <button class="imp-btn imp-btn--secondary imp-btn--block" data-m="payday-save">Save split</button></div>`);
-}
-
-function paydayPage(s) {
-  const { amtRaw, balRaw } = paydayInputs(s);
-  const week = thisWeekPaydays(s);
-  return `${box('This paycheck', `<div class="mon-stack">
-      <div class="imp-field-row">
-        <label class="imp-field"><span class="imp-label">Paycheck</span><span class="food-unit"><input class="imp-input mon-amt" id="pd-amt" inputmode="decimal" value="${esc(amtRaw)}" autocomplete="off"><span>${esc(s.settings.currency)}</span></span></label>
-        <label class="imp-field"><span class="imp-label">${esc(acctName(s, 'checking'))} balance now</span><span class="food-unit"><input class="imp-input mon-amt" id="pd-bal" inputmode="decimal" value="${esc(balRaw)}" autocomplete="off"><span>${esc(s.settings.currency)}</span></span></label>
-      </div>
-      <p class="mon-note">Log it any day it comes in. Filled in from Improve: change the balance to what Greenlight shows if you've spent since.</p>
-      <div id="pd-out">${paydayCards(s)}</div>
-      <p class="food-err" id="pd-err"></p>
-      ${week.length ? `<p class="mon-done">${icon('check')}This week: ${week.map((e) => `${shortDate(e.date).replace(/,.*/, '')} ${money(s, e.amount)}`).join(' · ')}</p>` : ''}
-      <button class="imp-btn imp-btn--primary imp-btn--block" data-m="payday-done">${icon('check')}Mark as done</button></div>`)}
-    <div id="pd-tot">${paydayTotalsBox(s)}</div>
-    ${paydayHistory(s)}
-    ${paydaySettingsBox(s)}`;
-}
-
-// Typing: redraw the cards and totals only (keeps the keyboard up)
-function updatePayday() {
-  const s = M.getState();
-  const out = ctx.root.querySelector('#pd-out');
-  if (out) out.innerHTML = paydayCards(s);
-  const tot = ctx.root.querySelector('#pd-tot');
-  if (tot) tot.innerHTML = paydayTotalsBox(s);
-}
-
-function markPayday() {
-  const s = M.getState();
-  const err = ctx.root.querySelector('#pd-err');
-  const { amount, bal } = paydayInputs(s);
-  if (!(amount > 0)) { err.textContent = 'Enter the paycheck amount.'; return; }
-  if (Number.isNaN(bal)) { err.textContent = 'Enter the balance as a number.'; return; }
-  const r = L.paydaySplit(amount, bal, s.settings.payday);
-  const splits = L.paydaySplits(s, r);
-  const now = Date.now();
-  const id = now.toString(36) + Math.random().toString(36).slice(2, 7);
-  const cur = L.balances(s).checking ?? 0;
-  changed(() => {
-    // The balance you typed is the real one: record it first (spending since the last update), then the paycheck
-    let checkinId = null;
-    if (bal !== cur) {
-      checkinId = id + 'b';
-      M.upsertEntry({ id: checkinId, kind: 'checkin', source: 'payday', balances: { checking: bal }, amount: 0, note: '', date: today(), at: new Date(now).toISOString() });
-    }
-    M.upsertEntry({ id, kind: 'income', amount, note: 'Paycheck', date: today(), at: new Date(now + 1).toISOString(), splits, payday: { balance: bal, checkinId } });
-    M.saveSettings({ payday: { ...s.settings.payday, last: amount } });
-  }, [today()]);
-  ui.pd = null;
-  rerender();
-  toast('Paycheck logged');
-}
-
-function undoPayday(e) {
-  const s = M.getState();
-  if (!confirm(`Undo the ${shortDate(e.date)} payday (${money(s, e.amount)})? Its amounts come back off your balances.`)) return;
-  changed(() => {
-    M.deleteEntry(e.id);
-    if (e.payday?.checkinId) M.deleteEntry(e.payday.checkinId);
-  }, [e.date]);
-  toast('Payday undone');
-}
-
-function savePaydaySettings() {
-  const s = M.getState();
-  const err = ctx.root.querySelector('#ps-err');
-  const num = (id) => { const v = ctx.root.querySelector(id)?.value.trim(); return v == null ? 0 : Number(v); };
-  const pct = { checking: num('#ps-chk'), savings: num('#ps-sav'), investing: L.investingId(s) ? num('#ps-inv') : 0 };
-  if (Object.values(pct).some((v) => !Number.isFinite(v) || v < 0)) { err.textContent = 'Use numbers 0–100.'; return; }
-  const sum = pct.checking + pct.savings + pct.investing;
-  if (Math.abs(sum - 100) > 0.001) { err.textContent = `They add up to ${sum}%. Make it 100%.`; return; }
-  const cap = L.toCents(ctx.root.querySelector('#ps-cap').value || '0');
-  if (Number.isNaN(cap) || cap < 0) { err.textContent = 'Enter the cap as a number.'; return; }
-  M.saveSettings({ payday: { ...s.settings.payday, pct, cap } });
-  rerender();
-  toast('Split saved');
-}
-
-// ---------- Sheets ----------
-function openEntry(kind, e = null) {
-  const s = M.getState();
-  const cur = e || { kind, amount: 0, cat: s.categories[0]?.id, note: '', date: today() };
-  let k = cur.kind;
-  let cat = cur.cat || s.categories[0]?.id;
-  // Accounts (once set up): which account an entry uses
-  const accts = s.accounts || [];
-  const pairFor = (kind) => (kind === 'transfer' ? ['savings', 'checking'] : ['checking', 'savings']);
-  let acct = cur.account || 'checking';
-  let [from, to] = cur.from ? [cur.from, cur.to] : pairFor(k);
-  const chips = (field, sel) => `<div class="mon-chips">${accts.map((a) => `<button type="button" data-acct="${field}" data-id="${esc(a.id)}" class="mon-chip${sel === a.id ? ' is-on' : ''}">${icon(a.icon || 'cash')}${esc(a.name)}</button>`).join('')}</div>`;
-  // Paycheck split: pre-filled from Settings, editable for this one paycheck; the rest is worked out live
-  const rule = s.settings.split;
-  const restAcct = accts.find((a) => a.id === rule.rest) || accts[0];
-  const splitAccts = accts.filter((a) => a.id !== restAcct?.id);
-  const over = {}; // amounts typed by hand for this paycheck
-  if (cur.splits) for (const x of cur.splits) if (x.account !== restAcct?.id) over[x.account] = x.amount;
-  const shares = (amount) => {
-    const def = Object.fromEntries(L.splitPaycheck(rule, amount).map((x) => [x.account, x.amount]));
-    const vals = splitAccts.map((a) => [a, a.id in over ? over[a.id] : def[a.id] || 0]);
-    return { vals, rest: amount - vals.reduce((t, [, v]) => t + v, 0) };
-  };
-  const splitRows = (amount) => {
-    const { vals, rest } = shares(amount);
-    return `${vals.map(([a, v]) => `<div class="mon-split">${icon(a.icon || 'cash', 'mon-split__icon')}<span class="mon-split__name">${esc(a.name)}</span>
-        <input class="imp-input mon-split__val" data-esplit="${esc(a.id)}" inputmode="decimal" placeholder="0" value="${v ? v / 100 : ''}" aria-label="${esc(a.name)} amount"></div>`).join('')}
-      <div class="mon-split is-rest">${icon(restAcct.icon || 'cash', 'mon-split__icon')}<span class="mon-split__name">${esc(restAcct.name)} <small>(rest)</small></span><b id="e-rest" class="${rest < 0 ? 'mon-over' : ''}">${money(s, rest)}</b></div>`;
-  };
-  const acctFields = () => {
-    if (!accts.length) return '';
-    if (k === 'expense') return `<div class="imp-field"><span class="imp-label">Paid from</span>${chips('acct', acct)}</div>`;
-    if (k === 'income') return `<div class="imp-field"><span class="imp-label">Split</span><div id="e-split">${splitRows(cur.amount || 0)}</div></div>`;
-    return `<div class="imp-field"><span class="imp-label">From</span>${chips('from', from)}</div><div class="imp-field"><span class="imp-label">To</span>${chips('to', to)}</div>`;
-  };
-  // "Move" needs accounts; the old "To savings" only shows without accounts (or when editing an old one)
-  const kinds = Object.entries(KIND).filter(([id]) => (id !== 'expense' || cur.kind === 'expense') && (id !== 'transfer' || accts.length) && (id !== 'saving' || !accts.length || cur.kind === 'saving'));
-  const body = () => `
-    <div class="imp-seg">${kinds.map(([id, v]) => `<button type="button" data-k="${id}" class="${k === id ? 'is-on' : ''}">${v}</button>`).join('')}</div>
-    <label class="imp-field"><span class="imp-label">Amount</span><span class="food-unit"><input class="imp-input mon-amt" id="e-amt" inputmode="decimal" placeholder="0.00" value="${cur.amount ? cur.amount / 100 : ''}" autocomplete="off"><span>${esc(s.settings.currency)}</span></span></label>
-    ${k === 'expense' ? `<div class="imp-field"><span class="imp-label">Category</span><div class="mon-chips">${s.categories.map((c) => `<button type="button" data-cat="${c.id}" class="mon-chip${cat === c.id ? ' is-on' : ''}">${icon(c.icon)}${esc(c.name)}</button>`).join('')}</div></div>` : ''}
-    ${acctFields()}
-    <label class="imp-field"><span class="imp-label">Note (optional)</span><input class="imp-input" id="e-note" maxlength="60" value="${esc(cur.note || '')}" placeholder="${k === 'expense' ? 'e.g. Chipotle' : k === 'income' ? 'e.g. Job' : 'e.g. Savings account'}" autocomplete="off"></label>
-    <label class="imp-field"><span class="imp-label">Date</span><input class="imp-input" type="date" id="e-date" value="${cur.date}" max="${today()}"></label>
-    <p class="food-err" id="e-err"></p>
-    <button class="imp-btn imp-btn--primary imp-btn--block" id="e-save">${e ? 'Save' : `Add ${KIND[k].toLowerCase()}`}</button>
-    ${e ? `<button class="imp-btn imp-btn--danger imp-btn--block" id="e-del">${icon('trash')}Delete</button>` : ''}`;
-  sheet.open({
-    title: k === 'transfer' ? (e ? 'Edit move' : 'Move money') : e ? `Edit ${KIND[cur.kind].toLowerCase()}` : `New ${KIND[k].toLowerCase()}`,
-    body: body(),
-    onMount(b) {
-      const keep = () => { cur.amount = L.toCents(b.querySelector('#e-amt').value) || 0; cur.note = b.querySelector('#e-note').value; cur.date = b.querySelector('#e-date').value || today(); };
-      const redraw = () => { keep(); b.innerHTML = body(); };
-      b.onclick = (ev) => {
-        const t = ev.target.closest('button');
-        if (!t) return;
-        if (t.dataset.k) { k = t.dataset.k; if (!e) [from, to] = pairFor(k); return redraw(); }
-        if (t.dataset.acct) {
-          if (t.dataset.acct === 'acct') acct = t.dataset.id;
-          if (t.dataset.acct === 'from') from = t.dataset.id;
-          if (t.dataset.acct === 'to') to = t.dataset.id;
-          t.parentElement.querySelectorAll('.mon-chip').forEach((x) => x.classList.toggle('is-on', x === t));
-          return;
-        }
-        if (t.dataset.cat) { cat = t.dataset.cat; b.querySelectorAll('.mon-chip').forEach((x) => x.classList.toggle('is-on', x === t)); return; }
-        if (t.id === 'e-save') {
-          const amount = L.toCents(b.querySelector('#e-amt').value);
-          if (!(amount > 0)) { b.querySelector('#e-err').textContent = 'Enter an amount above 0.'; return; }
-          const date = b.querySelector('#e-date').value || today();
-          const moving = k === 'saving' || k === 'transfer';
-          if (accts.length && moving && from === to) { b.querySelector('#e-err').textContent = 'Pick two different accounts.'; return; }
-          let splits;
-          if (k === 'income' && accts.length) {
-            const { vals, rest } = shares(amount);
-            if (rest < 0) { b.querySelector('#e-err').textContent = 'The split is more than the paycheck.'; return; }
-            splits = vals.filter(([, v]) => v > 0).map(([a, v]) => ({ account: a.id, amount: v }));
-            if (rest > 0 || !splits.length) splits.push({ account: restAcct.id, amount: rest });
-          }
-          const entry = { ...(e || {}), kind: k, amount, note: b.querySelector('#e-note').value.trim(), date, cat: k === 'expense' ? cat : undefined, splits,
-            account: accts.length && k === 'expense' ? acct : undefined, from: accts.length && moving ? from : undefined, to: accts.length && moving ? to : undefined };
-          sheet.close();
-          changed(() => M.upsertEntry(entry), [entry.date, e?.date]);
-          toast(e ? 'Saved' : k === 'transfer' ? 'Moved' : k === 'saving' ? 'Moved to savings' : `${KIND[k]} added`);
-        }
-        if (t.id === 'e-del' && confirm('Delete this entry?')) {
-          sheet.close();
-          changed(() => M.deleteEntry(e.id), [e.date]);
-          toast('Deleted');
-        }
-      };
-      // Live split: typing the paycheck re-splits it; typing an account's share updates the rest
-      b.oninput = (ev) => {
-        if (k !== 'income' || !accts.length) return;
-        const t = ev.target;
-        if (t.id === 'e-amt') { const box2 = b.querySelector('#e-split'); if (box2) box2.innerHTML = splitRows(L.toCents(t.value) || 0); }
-        if (t.dataset.esplit) {
-          over[t.dataset.esplit] = L.toCents(t.value) || 0;
-          const { rest } = shares(L.toCents(b.querySelector('#e-amt').value) || 0);
-          const r = b.querySelector('#e-rest');
-          r.textContent = money(s, rest);
-          r.classList.toggle('mon-over', rest < 0);
-        }
-      };
-      if (!e) setTimeout(() => b.querySelector('#e-amt')?.focus(), 50);
-    },
-  });
-}
-
 // ---------- Events ----------
 export function bind(root) {
   const mine = () => root.dataset.tab === 'money';
-
-  root.addEventListener('input', (ev) => {
-    if (!mine()) return;
-    const t = ev.target;
-    if (ui.page === 'payday' && (t.id === 'pd-amt' || t.id === 'pd-bal')) {
-      ui.pd = { ...(ui.pd || {}), [t.id]: t.value };
-      updatePayday();
-    }
-  });
 
   root.addEventListener('click', (ev) => {
     if (!mine()) return;
@@ -805,23 +509,18 @@ export function bind(root) {
       case 'page': openPage(el.dataset.page); break;
       case 'back': openPage(null); break;
       case 'month': ui.month = L.shiftMonth(ui.month, Number(el.dataset.dir)); rerender(); break;
-      case 'add': openEntry(el.dataset.kind); break;
       case 'edit': {
         const entry = s.entries.find((e) => e.id === el.dataset.id);
-        if (entry?.payday) undoPayday(entry);
-        else if (entry?.kind === 'cashback') openCashback(entry);
+        if (entry?.kind === 'cashback') openCashback(entry);
         else if (entry?.kind === 'checkin') openCheckin(entry);
         else if (entry?.kind === 'adjust') {
           if (confirm(`Remove this ${money(s, entry.amount)} balance fix?`)) { M.deleteEntry(entry.id); rerender(); toast('Removed'); }
-        } else openEntry(null, entry);
+        }
         break;
       }
       case 'acct-setup': openAccountSetup(); break;
       case 'cashback': openCashback(); break;
       case 'checkin': openCheckin(); break;
-      case 'update-bal': openCheckin(null, 'update'); break;
-      case 'payday-done': markPayday(); break;
-      case 'payday-save': savePaydaySettings(); break;
       case 'goal': openGoal(); break;
       case 'graph': openGraph(); break;
       case 'acct': openAccount(el.dataset.id); break;

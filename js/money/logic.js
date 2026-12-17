@@ -289,10 +289,10 @@ export function checkinResult(state, e) {
 export const checkins = (state) => byTime(state.entries).filter((e) => e.kind === 'checkin');
 // The last weekly (Sunday) check-in. Payday, "Update balances" and the starting balances don't count.
 export const lastCheckin = (state) => checkins(state).filter((e) => !e.source).pop() || null;
-/** Was there a check-in in the Mon–Sun week containing `date`? */
+/** Was there a check-in in the Mon–Sun week containing `date`? (A week marked closed counts as done.) */
 export const checkedInWeek = (state, date = appNow()) => {
   const [start, end] = periodRange('weekly', date);
-  return checkins(state).some((e) => !e.source && e.date >= start && e.date <= end);
+  return state.settings?.closedWeek === start || checkins(state).some((e) => !e.source && e.date >= start && e.date <= end);
 };
 /** What you spent in the Mon–Sun week containing `date`: every check-in that week (Sunday, payday, updates) */
 export const weekSpent = (state, date = appNow()) => {

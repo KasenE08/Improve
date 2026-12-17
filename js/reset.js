@@ -51,3 +51,25 @@ export function resetDec2026(now = new Date()) {
   store.set(DONE, now.toISOString());
   return true;
 }
+
+// Dec 17, 2026: Money starts over (once). History goes; the accounts start from the bank's balances today
+// (Checking $113.85, Savings $1,221.83, Apple Cash $5.86). This week counts as checked in (the paycheck was
+// already split by hand), so the first gas-pump check-in opens Monday, Dec 21. Goal, cash back and currency stay.
+const MONEY_DONE = 'reset_money_dec2026';
+const MONEY_BACKUP = 'reset_money_dec2026_backup';
+export const MONEY_START = { checking: 11385, savings: 122183, applecash: 586 };
+export const MONEY_CLOSED_WEEK = '2026-12-14';
+
+export function resetMoneyDec2026(now = new Date()) {
+  const bk = store.get(MONEY_BACKUP, null);
+  if (bk?.at && now - new Date(bk.at) > KEEP_MS) store.remove(MONEY_BACKUP);
+  if (store.get(MONEY_DONE)) return false;
+  const money = store.get('money', null);
+  if (!money?.accounts?.length) { store.set(MONEY_DONE, now.toISOString()); return false; }
+  if (!store.set(MONEY_BACKUP, { at: now.toISOString(), money })) return false;
+  const since = now.toISOString();
+  const accounts = money.accounts.map((a) => (a.id in MONEY_START ? { ...a, start: MONEY_START[a.id], since } : { ...a, since }));
+  store.set('money', { ...money, entries: [], reviews: {}, accounts, settings: { ...money.settings, closedWeek: MONEY_CLOSED_WEEK } });
+  store.set(MONEY_DONE, now.toISOString());
+  return true;
+}
