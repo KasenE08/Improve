@@ -3,7 +3,7 @@
 // Tap a done one to clear it (with Undo). Calories, Protein, Water and Journal tick themselves from their tabs.
 // Each habit runs every day or on the days of the week you pick; on an off day its row is greyed ("Off today"),
 // doesn't count in the header and never breaks the streak (tick it anyway and it counts).
-// Each habit has one streak: its days in a row done, Full or 2-min.
+// Each habit has one streak: its days in a row done, Full or 2-min (but two 2-min days in a row break it).
 // Your habits (add, rename, reorder, remove, 2-min versions) are in Settings → Habits.
 import * as H from '../habits.js';
 import * as R from '../rewards.js';
@@ -132,7 +132,8 @@ function tick(h, lv, { undo = true } = {}) {
   const st = R.streak(h);
   if (lv) {
     navigator.vibrate?.(lv === H.FULL ? 14 : 8);
-    toast(`${h.name} · ${lv === H.FULL ? 'Full' : '2-min'} · ${st.count}-day streak`);
+    const broke = lv === H.MIN && st.count === 0 && R.streak(h, addDays(appNow(), -1)).count > 0;
+    toast(broke ? `${h.name} · 2-min two days in a row · streak reset` : `${h.name} · ${lv === H.FULL ? 'Full' : '2-min'} · ${st.count}-day streak`);
   } else if (undo) toast(`${h.name} cleared`, { label: 'Undo', fn: () => tick(h, was, { undo: false }) });
   celebrate(before, Stats.compute(), added);
 }
@@ -186,7 +187,7 @@ function listPage() {
     <section class="imp-panel"><header class="imp-panel__head"><h2 class="imp-panel__title">Your habits</h2><span class="imp-panel__meta">${habits.length}</span></header>
       <div class="imp-panel__body"><div class="hl">${rows || '<p class="food-note">No habits yet.</p>'}</div>
         <button class="imp-btn imp-btn--primary imp-btn--block" data-hb="new">Add a habit</button>
-        <p class="food-note">Tap one to rename it, change its 2-min version or remove it. A streak counts the days it's set for, in a row, done Full or 2-min. Off days never break it.</p></div></section>`;
+        <p class="food-note">Tap one to rename it, change its 2-min version or remove it. A streak counts the days it's set for, in a row, done Full or 2-min. Two 2-min days in a row break it. Off days never break it.</p></div></section>`;
 }
 
 // The editor: name and 2-min version; for an auto habit, its Full / 2-min numbers

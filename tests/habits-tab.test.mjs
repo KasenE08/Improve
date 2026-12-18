@@ -32,10 +32,27 @@ eq(H.hasMin(bed), false, 'blank 2-min = Full only');
 // Simple streak: Full and 2-min both count; a miss breaks it; today counts once done
 H.setLevel(read, '2026-12-10', H.FULL);
 H.setLevel(read, '2026-12-11', H.MIN);
-H.setLevel(read, '2026-12-12', H.MIN);
+H.setLevel(read, '2026-12-12', H.FULL);
 eq(R.streak(read, at('2026-12-13')).count, 3, '2-min days count like Full (3, today not done yet)');
 H.setLevel(read, '2026-12-13', H.FULL);
 eq(R.streak(read, at('2026-12-13')), { count: 4, current: true, level: 2, atRisk: false, min: false }, 'today done: 4');
+
+// Two 2-min days in a row break it
+const yo = H.addSimpleHabit({ name: 'Yoga', twoMin: '1 pose' }, '2026-12-01');
+H.setLevel(yo, '2026-12-01', H.FULL); H.setLevel(yo, '2026-12-02', H.FULL); H.setLevel(yo, '2026-12-03', H.MIN);
+eq(R.streak(yo, at('2026-12-03')).count, 3, 'one 2-min day counts');
+eq(R.streak(yo, at('2026-12-04')).atRisk, true, 'the day after a 2-min day: at risk');
+H.setLevel(yo, '2026-12-04', H.MIN);
+eq(R.streak(yo, at('2026-12-04')).count, 0, 'a second 2-min day in a row: back to 0');
+H.setLevel(yo, '2026-12-05', H.MIN);
+eq(R.streak(yo, at('2026-12-05')).count, 0, 'a third: still 0');
+H.setLevel(yo, '2026-12-06', H.FULL);
+eq(R.streak(yo, at('2026-12-06')).count, 1, 'Full after it: 1');
+H.setLevel(yo, '2026-12-07', H.MIN);
+eq(R.streak(yo, at('2026-12-07')).count, 2, '2-min after a Full: counts');
+H.setLevel(yo, '2026-12-07', H.FULL);
+eq(R.streak(yo, at('2026-12-07')).count, 2, 'redo today as Full: still 2');
+H.archiveHabit(yo.id);
 eq(R.streak(read, at('2026-12-15')).count, 0, 'a missed day breaks it');
 H.setLevel(bed, '2026-12-13', H.MIN);
 eq(H.levelOn(bed, '2026-12-13'), H.FULL, 'no 2-min version: a hold counts Full');
@@ -59,7 +76,7 @@ eq(H.getHabits().some((h) => h.id === bed.id), false, 'removed');
 
 // Streak milestone popup at 3 days counts 2-min days
 const s = H.addSimpleHabit({ name: 'Stretch', twoMin: '10 sec' }, '2026-12-01');
-H.setLevel(s, '2026-12-01', H.MIN); H.setLevel(s, '2026-12-02', H.MIN); H.setLevel(s, '2026-12-03', H.MIN);
+H.setLevel(s, '2026-12-01', H.MIN); H.setLevel(s, '2026-12-02', H.FULL); H.setLevel(s, '2026-12-03', H.MIN);
 const added = R.sync(at('2026-12-03'));
 eq(added.some((b) => b.type === 'streak' && b.habit === s.id && b.n === 3), true, '3-day streak popup with 2-min days');
 

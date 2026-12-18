@@ -149,21 +149,27 @@ export function streak(h, date = appNow(), _counts = null, ctx = makeCtx()) {
 }
 
 /**
- * The Habits tab (Dec 2026, habit.simple): days in a row done, Full or 2-min alike. A missed day breaks it.
+ * The Habits tab (Dec 2026, habit.simple): days in a row done, Full or 2-min. A missed day breaks it, and so does a
+ * 2-min day right after another 2-min day (that second one starts you back at 0; a Full day after it makes 1).
  * Off days (not one of habit.weekdays) are skipped: they never break it, and count if you did it anyway.
  * Today counts once it's done; until then the streak through yesterday is still alive.
  */
 function simpleStreak(h, date, ctx) {
   const log = ctx.log, today = dayKey(date);
   const level = H.levelOn(h, today, log);
-  let count = level ? 1 : 0;
+  let count = level ? 1 : 0, later = level, prev = 0; // later: the day after this one that's in the run so far
   for (let d = addDays(fromDayKey(today), -1); ; d = addDays(d, -1)) {
     const k = dayKey(d);
     if (h.since && k < h.since) break;
-    if (H.levelOn(h, k, log)) count++;
-    else if (!isOffDay(h, k)) break;
+    const lv = H.levelOn(h, k, log);
+    if (!prev && (lv || !isOffDay(h, k))) prev = lv || -1; // the last day that counted before today (-1: missed)
+    if (lv) {
+      if (lv === H.MIN && later === H.MIN) { count--; break; } // two 2-min days in a row: the later one broke it
+      count++; later = lv;
+    } else if (!isOffDay(h, k)) break;
   }
-  return { count, current: level === H.FULL, level, atRisk: false, min: level === H.MIN };
+  // atRisk: yesterday (or the last day it was set for) was a 2-min day, so today's 2-min would break it
+  return { count: Math.max(0, count), current: level === H.FULL, level, atRisk: !level && prev === H.MIN && count > 0, min: level === H.MIN };
 }
 
 /** Today counts as a Perfect Day: every habit showing today done Full (Lift only if a session was logged; fast food: none today). */
