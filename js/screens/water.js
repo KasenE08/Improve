@@ -15,8 +15,8 @@ let ctx; // { root, refresh }
 let shown = null; // the oz drawn last time, so the water rises from there
 let shownDay = null;
 let geo = null; // { lvl } for the scene on screen, so a pour can move the water while you hold
-// oz poured after holding for s seconds: about 4 oz in the first second, 30 oz by about 2.6 s
-const flow = (s) => 4 * s + 3 * s * s;
+// oz poured after holding for s seconds: slow enough to stop where you want (4 oz at 1 s, 10 at 2 s, 18 at 3 s, 40 at 5 s)
+const flow = (s) => 3 * s + s * s;
 const TAP = `<svg viewBox="0 0 120 110" aria-hidden="true"><rect x="96" y="10" width="22" height="80" rx="5" fill="#2c4337"/>
   <path d="M98 40 H40 Q14 40 14 66 V78 H34 V66 Q34 60 40 60 H98Z" fill="#c9ced4"/><path d="M98 44 H40 Q20 44 18 62" stroke="#fff" stroke-width="3" fill="none" opacity=".6"/>
   <rect x="12" y="76" width="24" height="8" rx="2" fill="#8a9099"/><g class="wt-tap__handle"><rect x="76" y="20" width="16" height="14" rx="3" fill="#8a9099"/><rect x="50" y="10" width="44" height="12" rx="6" fill="#e8b04a"/></g></svg>`;
